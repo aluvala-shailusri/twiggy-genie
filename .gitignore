@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Official dataset and local drafts are not republished
+twiggy_genie_v1/
+*.zip
+TWIGGY_ARCHITECTURE_DRAFT.md
+.claude/

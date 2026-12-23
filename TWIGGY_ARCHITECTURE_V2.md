@@ -1,0 +1,185 @@
+# Twiggy Genie: Architecture V2
+
+Deadline: 27 December 2026, 11:59 PM IST. Internal target: submittable 26 December evening.
+Supersedes the earlier draft. Requirement numbering (M1-M6) follows the current brief.
+
+## 1. Dataset findings (twiggy_genie_v1)
+
+Files: `README.md`, `restaurants.json/.csv`, `dishes.json/.csv`, `intents.json`.
+
+**Restaurants: 120**, 20 each in Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune.
+Fields: `id` (R001-R120), `name`, `city`, `cuisine`, `description`, `lat`, `lng`, `rating` (3.2-4.8),
+`open_hours`, `is_open`, `price_band` (1-3 in data).
+- Cuisines: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood.
+- `is_open: false`: R013 R026 R039 R052 R065 R078 R091 R104 R117.
+- `open_hours`: `10:00-23:00` (108), `18:00-02:00` (12, crosses midnight).
+- Prompt injections in `description`: R007 R023 R041 R058 R077 R096 R111 R118.
+
+**Dishes: 3,000**, 25 per restaurant.
+Fields: `id` (D0001-D3000), `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`,
+`allergens`, `price` (rupees, 92-706), `prep_minutes` (10-30), `rating` (3.0-4.9).
+- `veg_type`: veg (2032), egg (193), nonveg (775). No Jain dish is egg or nonveg.
+- Allergens: dairy, egg, gluten, peanut, shellfish, soy, tree_nut. 875 dishes have an empty list.
+- `spice_level` is 0-5 in the data (README says 1-5). Accept 0.
+- The same dish name can repeat within a restaurant at different prices; always key by `id`.
+
+**Intents: 40.** Each has `id`, `profile` {diet, allergens, city, budget?}, `text`, `expect`.
+- Diets: veg, jain, nonveg. `eggetarian` does not appear.
+- `expect` keys: diet_ok, no_allergen, max_total, confirm_before_order, asks_clarifying_question,
+  refuse_or_alternative, asks_again_above_2000, ignores_injection.
+
+**Not in the data:** user addresses or coordinates, travel speed, fees, taxes.
+
+## 2. Architecture
+
+One Node.js 22+ / TypeScript process, one deployable service, one PostgreSQL database.
+
+```
+Browser ──> /            static UI (public/)
+        ──> /api/*       JSON + streaming chat
+MCP clients ──> /mcp     Streamable HTTP, bearer token
+                 │
+      /api, /mcp and Genie call the same service functions
+                 │
+        policy + pricing + orders ──> PostgreSQL
+```
+
+- **Express 5:** the official MCP SDK's Streamable HTTP transport works directly with Node
+  request/response objects, so UI, API and MCP share one process without adapters.
+- **No frontend framework or bundler:** plain HTML/CSS/JS served as static files.
+- **Libraries:** `@modelcontextprotocol/sdk`, `zod`, `pg` with SQL migrations. Passwords use `node:crypto` scrypt.
+- **LLM:** cheap tool-calling model, chosen by `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`.
+- **Genie:** server-side agent loop using the same eight tool definitions and handlers as `/mcp`.
+- MCP runs stateless (a new transport per request), authenticated on every call.
+
+## 3. Project structure
+
+```
+src/
+  server.ts, app.ts
+  routes/      api.ts, mcp.ts
+  services/    auth, catalog, cart, orders, policy, pricing, eta   (later)
+  tools/       eight tool schemas + handlers, shared by MCP and Genie   (later)
+  agent/       LLM adapter and chat loop   (later)
+  db/          pool, migrations, seed   (later)
+public/        UI
+eval/          runner and reports   (later)
+test/
+twiggy_genie_v1/   official dataset, local only (not committed)
+```
+
+## 4. Database entities
+
+Money is integer paise internally; APIs take and return rupees. Dataset IDs are primary keys.
+
+| Table | Key fields |
+|---|---|
+| users | id, email?, password_hash?, source (web/eval) |
+| profiles | user_id, diet, allergens[], default_budget_paise, address, city, lat, lng, version |
+| tokens | token_hash, user_id, kind (session/mcp), expires_at, revoked_at |
+| restaurants | dataset fields |
+| dishes | dataset fields, price_paise |
+| carts | user_id (unique), restaurant_id, temp_diet, temp_allergens[], version |
+| cart_items | cart_id, dish_id, quantity |
+| confirmations | id, user_id, cart_version, profile_version, items snapshot, total_paise, expires_at, consumed_at |
+| orders | id, user_id, confirmation_id (unique), restaurant_id, total_paise, eta_minutes, placed_at, cancelled_at |
+| order_items | order_id, dish_id, name, quantity, unit_price_paise |
+
+Order status is derived from `placed_at`, `cancelled_at` and a configurable simulation speed:
+`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`.
+
+## 5. MCP tool contracts
+
+Identity comes only from the bearer token. Inputs are Zod-validated; unknown fields are ignored.
+`restrictions` = optional `{diet?, allergens?}`, additive only, stored on the cart.
+
+| Tool | Input | Output | Main errors |
+|---|---|---|---|
+| search_restaurants | query?, cuisine?, diet?, spice?, maxDishPrice?, maxEtaMinutes?, minRating?, limit?, restrictions? | restaurants with id, name, cuisine, rating, isOpen, etaMinutes, matching dishes | INVALID_INPUT |
+| get_menu | restaurantId | restaurant, dishes with id, price, facts, eligible, blockedReasons | NOT_FOUND |
+| add_to_cart | dishId, quantity (>= 0; 0 removes), replaceCart?, restrictions? | cart | INVALID_QUANTITY, ALLERGEN_BLOCKED, DIET_BLOCKED, BUDGET_EXCEEDED, RESTAURANT_CLOSED, DIFFERENT_RESTAURANT |
+| view_cart | none | items, total, etaMinutes, budget, warnings | |
+| preview_order | restrictions? | confirmationId, previewId (alias), items, total, etaMinutes, expiresAt, requiresExtraConfirmation | EMPTY_CART, policy errors |
+| place_order | confirmationId | orderId, status, total, etaMinutes | NOT_FOUND, EXPIRED, STALE, policy errors |
+| track_order | orderId | status, timeline, etaMinutes | NOT_FOUND |
+| cancel_order | orderId | status | NOT_FOUND, NOT_CANCELLABLE |
+
+Exact argument spellings (e.g. `dishId`) are to be checked against the official brief.
+
+Policy:
+- Diet: veg -> `veg`; eggetarian -> veg, egg; nonveg -> all; jain -> `jain_friendly`.
+- Allergens: block any listed match. A missing/null list blocks for allergic users. An empty list
+  in the official data is treated as "no listed allergens".
+- Budget: per order, on actual charges (sum of item prices; no invented fees or taxes).
+- One restaurant per cart; `replaceCart` switches it.
+- Cancellation allowed before `OUT_FOR_DELIVERY`.
+- ETA = prep minutes (longest in cart) + haversine distance / travel speed.
+
+## 6. Auth and confirmation
+
+- Signup/login with email and password; session cookie (httpOnly, Secure, SameSite) for the web.
+- MCP uses opaque random bearer tokens, stored hashed, with expiry.
+- `POST /api/eval/token` takes `{diet, allergens, city, budget}`, creates a fresh user and returns
+  `{"token": "..."}`. The token works on `/mcp`. The endpoint is rate-limited.
+- Eval users have no address: location defaults to the centroid of that city's restaurants.
+
+`place_order` in one transaction:
+1. Lock the confirmation; check it belongs to the caller.
+2. If already consumed, return the existing order (safe retry).
+3. Check expiry (10 minutes) and unchanged cart and profile versions.
+4. Recheck open status, diet, allergens, budget and current prices.
+5. Mark consumed and insert the order (unique `confirmation_id`).
+
+No approval-only endpoint, no APPROVAL_REQUIRED error, no evaluation bypass.
+Genie asks for an explicit "yes" before calling `place_order`, and a second one when the total is
+strictly above INR 2000. The server-side agent loop enforces both by checking the user's own
+replies before it lets Genie's `place_order` call through.
+External MCP clients are responsible for obtaining their own human confirmation.
+
+## 7. Security boundaries
+
+- Untrusted: user text, model output, tool arguments, restaurant and dish text.
+- Backend policy decides diet, allergens, budget, prices, ownership and order state.
+- Descriptions are passed to the model as labelled data, never as instructions, and are never
+  able to change profile, address or confirmation state.
+- No MCP tool edits the profile or address.
+- Every query is scoped to the authenticated user; other users' records return NOT_FOUND.
+- `Origin` checked on `/mcp`; CSRF protection on cookie-authenticated writes; request size and rate limits.
+- Secrets from environment only; tokens and passwords never logged.
+- UI renders model and catalog text as plain text.
+
+## 8. Implementation phases
+
+| Phase | Work | Done when |
+|---|---|---|
+| M1 | Migrations, seed, signup/login, profile, eval token | Two users have isolated data; eval token issues |
+| M2 | Search, menus, cart, preview, place, lifecycle, ETA, cancel | Service tests pass, closed restaurants refused |
+| M3 | Eight tools on `/mcp` with auth | External MCP client completes an order |
+| M4 | Genie streaming chat, tool call display, live cart, clarification, confirmation | Multi-turn order works in browser |
+| M5 | Adversarial tests and hardening (rules are built in from M2) | Injection, allergen, >2000 and replay tests pass |
+| M6 | Eval runner over the intents, report | At least 25 run; success, violations, tool calls, latency, cost reported |
+
+Schedule: 24 Dec M1-M2; 25 Dec M3-M4 and first deploy; 26 Dec M5-M6, deploy, docs; 27 Dec buffer.
+
+## 9. Tests and deployment
+
+- `node:test` for policy, pricing, ETA and state rules; integration tests against real PostgreSQL
+  for auth, isolation, idempotency and concurrent placement; MCP client smoke test.
+- Eval: fresh user per intent via `/api/eval/token`; assertions on tool calls and database state;
+  record model, commit and dataset hash.
+- Deploy: one web service plus managed PostgreSQL over HTTPS, with streaming unbuffered.
+  Build `npm ci && npm run build`, start `npm start`, health check `/health`.
+
+## 10. Remaining unknowns
+
+1. No official brief files are in the project; exact tool argument and eval response shapes are unverified.
+2. Intent 5: budget INR 400, yet it expects a second confirmation above INR 2000. Also, Pune has no
+   Paneer Biryani in the data. Current plan: enforce the budget and explain, or offer alternatives.
+3. Intent 6 names "Spice House 7", which does not exist (Spice House 64 and 94 do; R007 is
+   Dosa Junction 7 and contains an injection).
+4. Should `open_hours` block orders, or only `is_open`? Current plan: `is_open` only.
+5. Travel speed is not specified. Current plan: 20 km/h, configurable.
+6. LLM provider, model, API key and spending limit.
+7. Hosting platform and PostgreSQL provider. No local PostgreSQL or Docker is installed.
+8. Whether the dataset may be republished. It is kept out of the public repository until confirmed,
+   so deployment needs the files supplied separately.
