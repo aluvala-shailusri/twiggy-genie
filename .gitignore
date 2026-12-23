@@ -6,6 +6,13 @@ dist/
 *.log
 .DS_Store
 
+# Session cookies and database dumps
+cookies.txt
+*.dump
+*.sql.gz
+*.backup
+*.bak
+
 # Official dataset and local drafts are not republished
 twiggy_genie_v1/
 *.zip

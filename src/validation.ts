@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+export const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
+export const ALLERGENS = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"] as const;
+const MAX_BUDGET_RUPEES = 100_000;
+
+export const toPaise = (rupees: number) => Math.round(rupees * 100);
+
+// PostgreSQL cannot store NUL, so every free-text input is built on this.
+const string = z.string().refine((value) => !value.includes("\0"), "Must not contain NUL characters");
+const email = string.trim().toLowerCase().max(254).pipe(z.email());
+const password = (min: number) => string.min(min).max(128);
+const text = (max: number) => string.trim().min(1).max(max);
+const diet = z.enum(DIETS);
+
+// An unknown allergen is rejected rather than dropped, so it can never be silently ignored.
+const allergens = z
+  .array(z.string().trim().toLowerCase().pipe(z.enum(ALLERGENS)))
+  .max(50)
+  .transform((list) => [...new Set(list)]);
+
+/** Rupees with at most two decimals, at least one paisa. Infinity and NaN fail z.number(). */
+const budget = z
+  .number()
+  .positive()
+  .max(MAX_BUDGET_RUPEES)
+  .refine((value) => toPaise(value) >= 1, "Must be at least 0.01")
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, "At most two decimal places");
+
+export const signupSchema = z.object({ email, password: password(8) });
+export const loginSchema = z.object({ email, password: password(1) });
+
+export const profilePatchSchema = z
+  .strictObject({
+    fullName: text(100).nullable(),
+    address: text(500).nullable(),
+    city: text(80).nullable(),
+    diet,
+    allergens,
+    defaultBudget: budget.nullable(),
+  })
+  .partial()
+  .refine((patch) => Object.keys(patch).length > 0, "No fields to update");
+
+export const evalTokenSchema = z.object({
+  diet,
+  allergens: allergens.default([]),
+  city: text(80),
+  // Most official intents have no budget.
+  budget: budget.nullish(),
+});
+
+export const mcpTokenSchema = z.object({ expiresInDays: z.int().min(1).max(90).default(30) });
+export const idSchema = z.uuid();

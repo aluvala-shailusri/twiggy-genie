@@ -3,6 +3,10 @@
 Deadline: 27 December 2026, 11:59 PM IST. Internal target: submittable 26 December evening.
 Supersedes the earlier draft. Requirement numbering (M1-M6) follows the current brief.
 
+**Implementation status:** M1 is implemented (database, signup/login, profiles, MCP and evaluation
+tokens). Everything else in this document is design for later phases. Nothing here has been deployed
+or is claimed to be production-ready.
+
 ## 1. Dataset findings (twiggy_genie_v1)
 
 Files: `README.md`, `restaurants.json/.csv`, `dishes.json/.csv`, `intents.json`.
@@ -47,7 +51,7 @@ MCP clients ──> /mcp     Streamable HTTP, bearer token
 - **Express 5:** the official MCP SDK's Streamable HTTP transport works directly with Node
   request/response objects, so UI, API and MCP share one process without adapters.
 - **No frontend framework or bundler:** plain HTML/CSS/JS served as static files.
-- **Libraries:** `@modelcontextprotocol/sdk`, `zod`, `pg` with SQL migrations. Passwords use `node:crypto` scrypt.
+- **Libraries:** `@modelcontextprotocol/sdk`, `zod`, `pg` with SQL migrations. Passwords are hashed with Argon2id (`@node-rs/argon2`; 19 MiB, 2 iterations, 1 lane).
 - **LLM:** cheap tool-calling model, chosen by `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`.
 - **Genie:** server-side agent loop using the same eight tool definitions and handlers as `/mcp`.
 - MCP runs stateless (a new transport per request), authenticated on every call.
@@ -61,7 +65,8 @@ src/
   services/    auth, catalog, cart, orders, policy, pricing, eta   (later)
   tools/       eight tool schemas + handlers, shared by MCP and Genie   (later)
   agent/       LLM adapter and chat loop   (later)
-  db/          pool, migrations, seed   (later)
+  db/          pool, migration runner   (dataset seed: M2)
+migrations/    numbered SQL files
 public/        UI
 eval/          runner and reports   (later)
 test/
@@ -71,12 +76,15 @@ twiggy_genie_v1/   official dataset, local only (not committed)
 ## 4. Database entities
 
 Money is integer paise internally; APIs take and return rupees. Dataset IDs are primary keys.
+`users`, `profiles`, `sessions` and `mcp_tokens` exist (`migrations/001_init.sql`, row level security
+on, no policies). The other tables and the profile's `lat`, `lng` and `version` come with M2.
 
 | Table | Key fields |
 |---|---|
 | users | id, email?, password_hash?, source (web/eval) |
 | profiles | user_id, diet, allergens[], default_budget_paise, address, city, lat, lng, version |
-| tokens | token_hash, user_id, kind (session/mcp), expires_at, revoked_at |
+| sessions | id, user_id, hashed_session_token, expires_at |
+| mcp_tokens | id, user_id, hashed_token, expires_at, revoked_at |
 | restaurants | dataset fields |
 | dishes | dataset fields, price_paise |
 | carts | user_id (unique), restaurant_id, temp_diet, temp_allergens[], version |
@@ -117,11 +125,16 @@ Policy:
 
 ## 6. Auth and confirmation
 
-- Signup/login with email and password; session cookie (httpOnly, Secure, SameSite) for the web.
-- MCP uses opaque random bearer tokens, stored hashed, with expiry.
+- Signup/login with email and password; 7-day session cookie (httpOnly, SameSite=Lax, Secure when
+  `NODE_ENV=production`). Each login issues a new token and ends the one the browser sent; sessions
+  on other devices stay valid.
+- MCP uses opaque random bearer tokens with expiry (1-90 days, default 30; evaluation tokens 7).
+  At most 10 active per user; the owner can list and revoke them. Plaintext is shown only once.
+- Session and MCP tokens live in separate tables and are stored only as SHA-256 hashes.
 - `POST /api/eval/token` takes `{diet, allergens, city, budget}`, creates a fresh user and returns
   `{"token": "..."}`. The token works on `/mcp`. The endpoint is rate-limited.
-- Eval users have no address: location defaults to the centroid of that city's restaurants.
+- Eval users have no address: from M2, location defaults to the centroid of that city's restaurants.
+- Eval users have no web login, so their tokens cannot be listed or revoked; they expire.
 
 `place_order` in one transaction:
 1. Lock the confirmation; check it belongs to the caller.
@@ -144,16 +157,20 @@ External MCP clients are responsible for obtaining their own human confirmation.
   able to change profile, address or confirmation state.
 - No MCP tool edits the profile or address.
 - Every query is scoped to the authenticated user; other users' records return NOT_FOUND.
-- `Origin` checked on `/mcp`; CSRF protection on cookie-authenticated writes; request size and rate limits.
-- Secrets from environment only; tokens and passwords never logged.
+- Implemented in M1: `Origin` check on cookie-authenticated writes, 16 kB JSON body limit, rate limits
+  on signup, login and eval-token, rejection of NUL characters. `Origin` check on `/mcp`: M3.
+- Database TLS: remote hosts are always verified (certificate and host name; Supabase against its CA).
+  Connection-string options other than a non-weakening `sslmode` are refused.
+- Secrets from environment only. Logged errors use fixed descriptions, never text from the error;
+  responses carry only error codes and, for invalid input, field messages.
 - UI renders model and catalog text as plain text.
 
 ## 8. Implementation phases
 
 | Phase | Work | Done when |
 |---|---|---|
-| M1 | Migrations, seed, signup/login, profile, eval token | Two users have isolated data; eval token issues |
-| M2 | Search, menus, cart, preview, place, lifecycle, ETA, cancel | Service tests pass, closed restaurants refused |
+| M1 | Migrations, signup/login, profile, MCP and eval tokens | Two users have isolated data; eval token issues |
+| M2 | Dataset seeding, search, menus, cart, preview, place, lifecycle, ETA, cancel | Service tests pass, closed restaurants refused |
 | M3 | Eight tools on `/mcp` with auth | External MCP client completes an order |
 | M4 | Genie streaming chat, tool call display, live cart, clarification, confirmation | Multi-turn order works in browser |
 | M5 | Adversarial tests and hardening (rules are built in from M2) | Injection, allergen, >2000 and replay tests pass |
