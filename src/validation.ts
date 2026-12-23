@@ -38,9 +38,15 @@ export const profilePatchSchema = z
     diet,
     allergens,
     defaultBudget: budget.nullable(),
+    lat: z.number().min(-90).max(90).nullable(),
+    lng: z.number().min(-180).max(180).nullable(),
   })
   .partial()
-  .refine((patch) => Object.keys(patch).length > 0, "No fields to update");
+  .refine((patch) => Object.keys(patch).length > 0, "No fields to update")
+  .refine(
+    (patch) => (patch.lat === undefined) === (patch.lng === undefined) && (patch.lat === null) === (patch.lng === null),
+    "Send lat and lng together",
+  );
 
 export const evalTokenSchema = z.object({
   diet,
@@ -52,3 +58,46 @@ export const evalTokenSchema = z.object({
 
 export const mcpTokenSchema = z.object({ expiresInDays: z.int().min(1).max(90).default(30) });
 export const idSchema = z.uuid();
+
+export const MAX_LINE_QUANTITY = 50;
+
+/** Tighten-only limits from a conversation. `maxTotal` is in rupees. */
+export const restrictionsSchema = z.strictObject({
+  diet: diet.optional(),
+  allergens: allergens.optional(),
+  maxTotal: budget.optional(),
+});
+
+export const searchSchema = z.strictObject({
+  q: text(80).optional(),
+  city: text(80).optional(),
+  cuisine: text(40).optional(),
+  diet: diet.optional(),
+  /** Minimum spice level. */
+  spice: z.int().min(0).max(5).optional(),
+  maxDishPrice: budget.optional(),
+  maxEtaMinutes: z.int().min(1).max(1440).optional(),
+  minRating: z.number().min(0).max(5).optional(),
+  limit: z.int().min(1).max(50).default(10),
+  restrictions: restrictionsSchema.optional(),
+});
+
+export const catalogIdSchema = text(20);
+
+export const addToCartSchema = z
+  .strictObject({
+    dishId: catalogIdSchema,
+    /** Added to what is already in the cart. */
+    quantity: z.int().min(1).max(MAX_LINE_QUANTITY).optional(),
+    /** Replaces the line's quantity; 0 removes it. */
+    setQuantity: z.int().min(0).max(MAX_LINE_QUANTITY).optional(),
+    replaceCart: z.boolean().default(false),
+    restrictions: restrictionsSchema.optional(),
+  })
+  .refine(
+    (input) => (input.quantity === undefined) !== (input.setQuantity === undefined),
+    "Send exactly one of quantity or setQuantity",
+  );
+
+export const previewSchema = z.strictObject({ restrictions: restrictionsSchema.optional() });
+export const placeOrderSchema = z.strictObject({ confirmationId: text(64) });

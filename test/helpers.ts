@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ async function freePort(): Promise<number> {
 }
 
 /** A throwaway local PostgreSQL server. Tests never read DATABASE_URL. */
-export async function startDatabase() {
+export async function startDatabase(populatedM1 = false) {
   const directory = await mkdtemp(join(tmpdir(), "twiggy-test-"));
   const password = randomBytes(16).toString("hex");
   const port = await freePort();
@@ -35,6 +35,16 @@ export async function startDatabase() {
   await server.initialise();
   await server.start();
   const db = createPool(`postgresql://postgres:${password}@127.0.0.1:${port}/postgres`);
+  if (populatedM1) {
+    await db.query(await readFile(new URL("../../migrations/001_init.sql", import.meta.url), "utf8"));
+    await db.query(`
+      CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+      INSERT INTO schema_migrations(name) VALUES ('001_init.sql');
+      WITH account AS (INSERT INTO users(source) VALUES ('eval') RETURNING id)
+      INSERT INTO profiles(user_id, city, diet, allergens, default_budget_paise)
+        SELECT id, 'Mumbai', 'veg', ARRAY['soy'], 12345 FROM account;
+    `);
+  }
   const applied = await migrate(db);
 
   return {

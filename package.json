@@ -10,6 +10,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "migrate": "tsc && node --env-file-if-exists=.env dist/src/db/migrate.js",
+    "seed": "tsc && node --env-file-if-exists=.env dist/src/db/seed.js",
     "start": "node --env-file-if-exists=.env dist/src/server.js",
     "dev": "tsc && node --env-file-if-exists=.env dist/src/server.js",
     "test": "tsc && node --test dist/test/*.test.js"

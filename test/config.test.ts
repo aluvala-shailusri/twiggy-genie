@@ -119,8 +119,22 @@ describe("error sanitization", () => {
     assertClean(logged[0]!);
   });
 
-  test("server and migration startup do not print the connection string", () => {
-    for (const script of ["../src/server.js", "../src/db/migrate.js"]) {
+  test("invalid proxy hops and speed settings stop startup", () => {
+    for (const [name, value] of [
+      ["TRUST_PROXY", "-1"], ["TRUST_PROXY", "1.5"], ["TRUST_PROXY", "invalid"],
+      ["DELIVERY_SPEED_KMH", "0"], ["ORDER_SIMULATION_SPEED", "Infinity"],
+    ] as const) {
+      const run = spawnSync(process.execPath, [fileURLToPath(new URL("../src/server.js", import.meta.url))], {
+        env: { ...process.env, DATABASE_URL: "postgresql://app:pw@localhost/app", PORT: "0", [name]: value },
+        encoding: "utf8", timeout: 5000,
+      });
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, new RegExp(name));
+    }
+  });
+
+  test("server, migration and importer startup do not print the connection string", () => {
+    for (const script of ["../src/server.js", "../src/db/migrate.js", "../src/db/seed.js"]) {
       for (const url of [`postgresql://u:${SECRET}@[bad`, `${REMOTE}?sslmode=disable`]) {
         const run = spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {
           env: { ...process.env, DATABASE_URL: url, PORT: "0" },

@@ -38,15 +38,40 @@ describe("M1 HTTP API against PostgreSQL", () => {
   const mcpStatus = async (token: string) => (await app.call("POST", "/mcp", bearer(token))).status;
 
   test("migrations apply once, with row level security on every table", async () => {
-    assert.deepEqual(database.applied, ["001_init.sql"]);
+    assert.deepEqual(database.applied, ["001_init.sql", "002_commerce.sql", "003_order_simulation_speed.sql"]);
     assert.deepEqual(await migrate(database.db), []);
     const { rows } = await database.db.query(
       "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname",
     );
     assert.deepEqual(
       rows.map((row) => [row.relname, row.relrowsecurity]),
-      ["mcp_tokens", "profiles", "schema_migrations", "sessions", "users"].map((name) => [name, true]),
+      [
+        "cart_items", "carts", "dishes", "mcp_tokens", "order_confirmations", "order_items", "order_status_events",
+        "orders", "profiles", "restaurants", "schema_migrations", "sessions", "users",
+      ].map((name) => [name, true]),
     );
+  });
+
+  test("populated M1 upgrades without losing profiles and non-owner access is denied", async (t) => {
+    const upgraded = await startDatabase(true);
+    t.after(() => upgraded.stop());
+    assert.deepEqual(upgraded.applied, ["002_commerce.sql", "003_order_simulation_speed.sql"]);
+    const profile = await upgraded.db.query("SELECT city, diet, allergens, default_budget_paise, lat, lng, version FROM profiles");
+    assert.deepEqual(profile.rows, [{
+      city: "Mumbai", diet: "veg", allergens: ["soy"], default_budget_paise: 12345, lat: null, lng: null, version: 0,
+    }]);
+    const client = await upgraded.db.connect();
+    try {
+      await client.query("INSERT INTO carts(user_id) SELECT user_id FROM profiles");
+      await client.query("CREATE ROLE public_reader NOLOGIN");
+      await client.query("GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO public_reader");
+      await client.query("SET ROLE public_reader");
+      assert.deepEqual((await client.query("SELECT * FROM profiles")).rows, []);
+      assert.deepEqual((await client.query("SELECT * FROM carts")).rows, []);
+      await assert.rejects(client.query("INSERT INTO carts(user_id) VALUES (gen_random_uuid())"), { code: "42501" });
+    } finally {
+      client.release(true);
+    }
   });
 
   test("health and UI respond, unknown API paths are 404", async () => {

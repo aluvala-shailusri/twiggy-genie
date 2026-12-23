@@ -3,6 +3,21 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+/**
+ * An expected refusal of a request. `code` is a stable identifier and `details` are
+ * safe to return to the caller: both are chosen by this application.
+ */
+export class AppError extends Error {
+  override name = "AppError";
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+}
+
 // The only descriptions, besides ConfigError messages, that may reach the logs.
 const KNOWN_CODES = new Map([
   ["ECONNREFUSED", "connection refused"],

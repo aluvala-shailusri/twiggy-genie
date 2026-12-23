@@ -3,9 +3,9 @@
 Deadline: 27 December 2026, 11:59 PM IST. Internal target: submittable 26 December evening.
 Supersedes the earlier draft. Requirement numbering (M1-M6) follows the current brief.
 
-**Implementation status:** M1 is implemented (database, signup/login, profiles, MCP and evaluation
-tokens). Everything else in this document is design for later phases. Nothing here has been deployed
-or is claimed to be production-ready.
+**Implementation status:** M1 and M2 are implemented (auth, tokens, dataset import, catalog, cart,
+orders). MCP tools, Genie and evaluation are design only. Nothing here has been deployed or is claimed
+to be production-ready.
 
 ## 1. Dataset findings (twiggy_genie_v1)
 
@@ -62,10 +62,10 @@ MCP clients ──> /mcp     Streamable HTTP, bearer token
 src/
   server.ts, app.ts
   routes/      api.ts, mcp.ts
-  services/    auth, catalog, cart, orders, policy, pricing, eta   (later)
+  services/    auth, profile, catalog, cart, orders, policy
   tools/       eight tool schemas + handlers, shared by MCP and Genie   (later)
   agent/       LLM adapter and chat loop   (later)
-  db/          pool, migration runner   (dataset seed: M2)
+  db/          pool, migration runner, dataset import
 migrations/    numbered SQL files
 public/        UI
 eval/          runner and reports   (later)
@@ -76,39 +76,45 @@ twiggy_genie_v1/   official dataset, local only (not committed)
 ## 4. Database entities
 
 Money is integer paise internally; APIs take and return rupees. Dataset IDs are primary keys.
-`users`, `profiles`, `sessions` and `mcp_tokens` exist (`migrations/001_init.sql`, row level security
-on, no policies). The other tables and the profile's `lat`, `lng` and `version` come with M2.
+`migrations/001_init.sql`, `002_commerce.sql` and `003_order_simulation_speed.sql`; row level security on every table, no policies.
 
 | Table | Key fields |
 |---|---|
 | users | id, email?, password_hash?, source (web/eval) |
-| profiles | user_id, diet, allergens[], default_budget_paise, address, city, lat, lng, version |
+| profiles | user_id, diet, allergens[], default_budget_paise, address, city, lat?, lng?, version |
 | sessions | id, user_id, hashed_session_token, expires_at |
 | mcp_tokens | id, user_id, hashed_token, expires_at, revoked_at |
 | restaurants | dataset fields |
-| dishes | dataset fields, price_paise |
-| carts | user_id (unique), restaurant_id, temp_diet, temp_allergens[], version |
-| cart_items | cart_id, dish_id, quantity |
-| confirmations | id, user_id, cart_version, profile_version, items snapshot, total_paise, expires_at, consumed_at |
-| orders | id, user_id, confirmation_id (unique), restaurant_id, total_paise, eta_minutes, placed_at, cancelled_at |
-| order_items | order_id, dish_id, name, quantity, unit_price_paise |
+| dishes | dataset fields, price_paise, allergens (NULL = unknown) |
+| carts | user_id (one per user, never deleted), restaurant_id, temp_diets[], temp_allergens[], temp_max_total_paise, version |
+| cart_items | user_id, dish_id, quantity |
+| order_confirmations | id, user_id, cart_version, profile_version, items, total_paise, eta_minutes, expires_at, consumed_at |
+| orders | id, user_id, confirmation_id (unique), restaurant, status, total_paise, eta_minutes, address, city, lat, lng, simulation_speed, placed_at |
+| order_items | order_id, dish_id, name, diet facts, allergens, quantity, unit_price_paise (updates refused) |
+| order_status_events | order_id, status, occurred_at |
 
-Order status is derived from `placed_at`, `cancelled_at` and a configurable simulation speed:
-`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`.
+Status is stored with an event per step: `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY ->
+DELIVERED`, or `CANCELLED`. The steps divide the order's ETA evenly (configurable simulation speed,
+default real time, saved per order). Due steps are recorded when an order is read.
 
 ## 5. MCP tool contracts
 
-Identity comes only from the bearer token. Inputs are Zod-validated; unknown fields are ignored.
-`restrictions` = optional `{diet?, allergens?}`, additive only, stored on the cart.
+Identity comes only from the bearer token. Inputs are Zod-validated. The shared services for search,
+cart, preview and placement **reject** unknown fields (`INVALID_INPUT`), including inside
+`restrictions`. MCP is not built yet: M3 must verify that its tool layer passes unknown arguments on
+to the services rather than dropping them. The web-only signup, login, MCP-token and
+`/api/eval/token` bodies **ignore** unknown fields.
+`restrictions` = optional `{diet?, allergens?, maxTotal?}`, tighten-only, stored on the cart. Responses
+state `effectiveRestrictions`, and `ignoredRestrictions` for requested values that had no effect.
 
 | Tool | Input | Output | Main errors |
 |---|---|---|---|
 | search_restaurants | query?, cuisine?, diet?, spice?, maxDishPrice?, maxEtaMinutes?, minRating?, limit?, restrictions? | restaurants with id, name, cuisine, rating, isOpen, etaMinutes, matching dishes | INVALID_INPUT |
 | get_menu | restaurantId | restaurant, dishes with id, price, facts, eligible, blockedReasons | NOT_FOUND |
-| add_to_cart | dishId, quantity (>= 0; 0 removes), replaceCart?, restrictions? | cart | INVALID_QUANTITY, ALLERGEN_BLOCKED, DIET_BLOCKED, BUDGET_EXCEEDED, RESTAURANT_CLOSED, DIFFERENT_RESTAURANT |
+| add_to_cart | dishId, one of quantity (added) or setQuantity (absolute; 0 removes), replaceCart?, restrictions? | cart | INVALID_QUANTITY, ALLERGEN_BLOCKED, DIET_BLOCKED, BUDGET_EXCEEDED, RESTAURANT_CLOSED, DIFFERENT_RESTAURANT |
 | view_cart | none | items, total, etaMinutes, budget, warnings | |
 | preview_order | restrictions? | confirmationId, previewId (alias), items, total, etaMinutes, expiresAt, requiresExtraConfirmation | EMPTY_CART, policy errors |
-| place_order | confirmationId | orderId, status, total, etaMinutes | NOT_FOUND, EXPIRED, STALE, policy errors |
+| place_order | confirmationId | orderId, status, total, etaMinutes | NOT_FOUND, CONFIRMATION_USED, CONFIRMATION_EXPIRED, CONFIRMATION_STALE, policy errors |
 | track_order | orderId | status, timeline, etaMinutes | NOT_FOUND |
 | cancel_order | orderId | status | NOT_FOUND, NOT_CANCELLABLE |
 
@@ -116,9 +122,13 @@ Exact argument spellings (e.g. `dishId`) are to be checked against the official 
 
 Policy:
 - Diet: veg -> `veg`; eggetarian -> veg, egg; nonveg -> all; jain -> `jain_friendly`.
-- Allergens: block any listed match. A missing/null list blocks for allergic users. An empty list
+- Allergens: block any listed match. A missing/null or unrecognised list blocks for allergic users. An empty list
   in the official data is treated as "no listed allergens".
-- Budget: per order, on actual charges (sum of item prices; no invented fees or taxes).
+- Budget: per order, on actual charges (sum of item prices; no invented fees or taxes); the lowest of
+  the profile budget and any `maxTotal`.
+- `open_hours` is informational; only `is_open` blocks orders.
+- Cities match ignoring case, with a small alias map. Orders go only to the profile's city. Without
+  coordinates, the centroid of that city's restaurants is used, for web and eval users alike.
 - One restaurant per cart; `replaceCart` switches it.
 - Cancellation allowed before `OUT_FOR_DELIVERY`.
 - ETA = prep minutes (longest in cart) + haversine distance / travel speed.
@@ -133,17 +143,22 @@ Policy:
 - Session and MCP tokens live in separate tables and are stored only as SHA-256 hashes.
 - `POST /api/eval/token` takes `{diet, allergens, city, budget}`, creates a fresh user and returns
   `{"token": "..."}`. The token works on `/mcp`. The endpoint is rate-limited.
-- Eval users have no address: from M2, location defaults to the centroid of that city's restaurants.
+- Eval users have no address: location defaults to the centroid of that city's restaurants.
 - Eval users have no web login, so their tokens cannot be listed or revoked; they expire.
 
 `place_order` in one transaction:
 1. Lock the confirmation; check it belongs to the caller.
-2. If already consumed, return the existing order (safe retry).
+2. If already consumed, refuse with `CONFIRMATION_USED` and the existing order ID.
 3. Check expiry (10 minutes) and unchanged cart and profile versions.
-4. Recheck open status, diet, allergens, budget and current prices.
-5. Mark consumed and insert the order (unique `confirmation_id`).
+4. Recheck restaurant membership (`CART_STALE` on mismatch), open status, diet, allergens,
+   budget and prices. Reject a changed whole-minute ETA with `CONFIRMATION_STALE` and store
+   the confirmed ETA on success.
+5. Mark consumed, insert the order (unique `confirmation_id`) and empty the cart.
 
-No approval-only endpoint, no APPROVAL_REQUIRED error, no evaluation bypass.
+The cart row is locked first, so one user's cart changes and placements run one at a time.
+
+No approval-only endpoint, no APPROVAL_REQUIRED error, no client-supplied approval argument, no
+evaluation bypass. M2 returns `requiresExtraConfirmation` (total above INR 2000) and does not block.
 Genie asks for an explicit "yes" before calling `place_order`, and a second one when the total is
 strictly above INR 2000. The server-side agent loop enforces both by checking the user's own
 replies before it lets Genie's `place_order` call through.
@@ -159,6 +174,7 @@ External MCP clients are responsible for obtaining their own human confirmation.
 - Every query is scoped to the authenticated user; other users' records return NOT_FOUND.
 - Implemented in M1: `Origin` check on cookie-authenticated writes, 16 kB JSON body limit, rate limits
   on signup, login and eval-token, rejection of NUL characters. `Origin` check on `/mcp`: M3.
+- Commerce REST routes: 300 requests per minute per user, in memory (M2).
 - Database TLS: remote hosts are always verified (certificate and host name; Supabase against its CA).
   Connection-string options other than a non-weakening `sslmode` are refused.
 - Secrets from environment only. Logged errors use fixed descriptions, never text from the error;
@@ -194,9 +210,9 @@ Schedule: 24 Dec M1-M2; 25 Dec M3-M4 and first deploy; 26 Dec M5-M6, deploy, doc
    Paneer Biryani in the data. Current plan: enforce the budget and explain, or offer alternatives.
 3. Intent 6 names "Spice House 7", which does not exist (Spice House 64 and 94 do; R007 is
    Dosa Junction 7 and contains an injection).
-4. Should `open_hours` block orders, or only `is_open`? Current plan: `is_open` only.
-5. Travel speed is not specified. Current plan: 20 km/h, configurable.
+4. Resolved: `open_hours` does not block orders.
+5. Travel speed is not specified. M2 uses 20 km/h, configurable.
 6. LLM provider, model, API key and spending limit.
 7. Hosting platform and PostgreSQL provider. No local PostgreSQL or Docker is installed.
-8. Whether the dataset may be republished. It is kept out of the public repository until confirmed,
-   so deployment needs the files supplied separately.
+8. Whether the dataset may be republished. It is kept out of the repository until confirmed; the
+   hosted database can be seeded from a developer machine.

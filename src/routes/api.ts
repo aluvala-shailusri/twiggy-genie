@@ -1,15 +1,18 @@
 import express, { Router, type CookieOptions, type Response } from "express";
 import type { Db } from "../db/pool.js";
 import { readSessionToken, requireSession, SESSION_COOKIE } from "../middleware/auth.js";
-import { limiter, sameOrigin, type Limit } from "../middleware/security.js";
+import { limiter, sameOrigin, userLimiter, type Limit } from "../middleware/security.js";
 import * as auth from "../services/auth.js";
+import type { Commerce } from "../services/policy.js";
 import { getProfile, updateProfile } from "../services/profile.js";
 import * as schema from "../validation.js";
+import { commerceRoutes } from "./commerce.js";
 
 export interface RateLimits {
   login: Limit;
   signup: Limit;
   evalToken: Limit;
+  commerce: Limit;
 }
 
 export const DEFAULT_LIMITS: RateLimits = {
@@ -18,9 +21,13 @@ export const DEFAULT_LIMITS: RateLimits = {
   signup: { windowMs: 15 * 60_000, limit: 20 },
   // Room for an automated grader that creates one user per intent.
   evalToken: { windowMs: 60_000, limit: 120 },
+  // One quota per user across all catalog, cart and order routes.
+  commerce: { windowMs: 60_000, limit: 300 },
 };
 
-export function apiRouter(db: Db, limits: RateLimits = DEFAULT_LIMITS) {
+export function apiRouter(shop: Commerce, overrides: Partial<RateLimits> = {}) {
+  const limits = { ...DEFAULT_LIMITS, ...overrides };
+  const db: Db = shop.db;
   const router = Router();
   const session = requireSession(db);
   const cookie: CookieOptions = {
@@ -114,6 +121,8 @@ export function apiRouter(db: Db, limits: RateLimits = DEFAULT_LIMITS) {
     }
     res.status(204).end();
   });
+
+  commerceRoutes(router, shop, session, userLimiter(limits.commerce));
 
   router.use((_req, res) => {
     res.status(404).json({ error: "NOT_FOUND" });
