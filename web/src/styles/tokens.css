@@ -1,23 +1,23 @@
 :root {
   color-scheme: light;
 
-  /* Design I: cream, maroon and antique gold. Names kept from the earlier theme so every rule follows. */
-  --bg: #fbf6ec;
-  --surface: #fffdf8;
-  --surface-2: #f5ecda;
-  --line: #e8dcc8;
-  --line-strong: #d6c29a;
-  --ink: #2b2118;
-  --muted: #7a6a5f;
-  --orange: #6e1423; /* maroon, the primary action colour */
-  --orange-hover: #8a1b2f;
-  --amber: #8a6a25; /* gold, dark enough to read as text on cream */
-  --gold: #c6a15b;
-  --on-orange: #fffdf8;
+  /* Style P: champagne ivory, espresso brown and bronze. Names kept from the earlier themes so every rule follows. */
+  --bg: #f7f1e5;
+  --surface: #fffcf6;
+  --surface-2: #efe5d2;
+  --line: #e2d6c2;
+  --line-strong: #cdbda4;
+  --ink: #2e1f14;
+  --muted: #75655a;
+  --orange: #3b2415; /* espresso, the primary action colour */
+  --orange-hover: #583823;
+  --amber: #8a5a2b; /* bronze, dark enough to read as text on champagne */
+  --gold: #b07d45; /* bronze for lines and ornaments */
+  --on-orange: #fffcf6;
   --green: #2f7a4b;
   --red: #a3261f;
 
-  --display: Georgia, "Times New Roman", serif;
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --body: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   --space-1: 0.5rem;
@@ -30,6 +30,6 @@
 
   --radius: 1.25rem;
   --pill: 999px;
-  --shadow: 0 14px 32px -18px rgb(43 33 24 / 0.28);
+  --shadow: 0 18px 36px -22px rgb(46 31 20 / 0.35);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

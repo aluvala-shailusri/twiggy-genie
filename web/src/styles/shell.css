@@ -18,8 +18,10 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  border-bottom: 1px solid var(--gold);
+  /* Champagne glass: the page shows faintly through the bar. */
+  background: rgb(247 241 229 / 0.88);
+  backdrop-filter: blur(12px);
 }
 
 .topbar-inner {

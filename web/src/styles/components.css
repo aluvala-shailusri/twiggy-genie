@@ -495,8 +495,8 @@
 }
 
 .shimmer {
-  --surface: #f1e7d2;
-  --surface-2: #fbf4e4;
+  --surface: #efe5d2;
+  --surface-2: #f9f3e6;
   display: block;
   background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
@@ -990,4 +990,24 @@ ul.menu-grid {
 
 .alternative-head h3 {
   font-size: 1.2rem;
+}
+
+.hero-card .tool-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.hero-card .tool-steps li {
+  display: block;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--gold);
+  border-radius: var(--pill);
+  color: var(--amber);
+  font-size: 0.8rem;
+}
+
+.hero-note {
+  color: var(--muted);
+  font-size: 0.85rem;
 }

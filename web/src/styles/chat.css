@@ -119,7 +119,8 @@
 
 .chat-msg.assistant {
   align-self: flex-start;
-  background: var(--surface-2);
+  border: 1px solid var(--gold);
+  background: var(--surface);
   border-bottom-left-radius: 0.3rem;
 }
 

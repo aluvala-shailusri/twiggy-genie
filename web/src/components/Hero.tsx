@@ -7,6 +7,9 @@ import { SparkIcon } from "./Icons";
 export const GENIE_DRAFT_KEY = "twiggy-genie-draft";
 
 /** What each chip asks when pressed on its own. */
+/** The same words Genie shows while it works. */
+const STEPS = ["Searching restaurants", "Reading the menu", "Updating your cart", "Preparing your order"];
+
 const CHIPS: [label: string, question: string][] = [
   ["Under ₹300", "Show me dishes under ₹300"],
   ["Pure veg", "Show me pure vegetarian dishes"],
@@ -34,9 +37,9 @@ export function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <p className="eyebrow">AI food concierge</p>
-        <h1 id="hero-title">A table full of choices, one simple ask.</h1>
-        <p className="hero-sub">Tell Genie what you’re in the mood for. It finds the dishes, fills your cart and always asks before it orders.</p>
+        <p className="eyebrow">AI concierge for every meal</p>
+        <h1 id="hero-title">Dining, beautifully decided</h1>
+        <p className="hero-sub">Tell Genie what you’re in the mood for. It searches real menus, fills your cart and always asks before it orders.</p>
         <form className="ask-bar" onSubmit={ask} role="search" aria-label="Ask Genie">
           <label className="visually-hidden" htmlFor="hero-ask">
             Ask Genie what you want to eat
@@ -62,7 +65,7 @@ export function Hero() {
           <svg className="arch-pattern" focusable="false">
             <defs>
               <pattern id="arch-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
-                <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#c6a15b" strokeWidth="1" opacity="0.4" />
+                <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#b07d45" strokeWidth="1" opacity="0.4" />
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill="url(#arch-diamonds)" />
@@ -94,9 +97,14 @@ export function Hero() {
             <p className="eyebrow">How Genie works</p>
             <ol>
               <li>Tell Genie what you want.</li>
-              <li>It searches real menus and suggests dishes.</li>
-              <li>You confirm every cart change and every order.</li>
+              <li>You watch each step it takes:</li>
             </ol>
+            <ul className="tool-steps" aria-label="Steps Genie shows while it works">
+              {STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ul>
+            <p className="hero-note">You confirm every cart change and every order.</p>
           </aside>
         )}
       </div>
