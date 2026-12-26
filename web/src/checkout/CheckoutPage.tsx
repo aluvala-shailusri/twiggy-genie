@@ -294,6 +294,9 @@ export function CheckoutPage() {
                   </li>
                 ))}
               </ul>
+              <p className="review-fees field-hint">
+                <span>Delivery fee, taxes and other charges</span> <span>₹0 (none are charged)</span>
+              </p>
               <p className="review-total">
                 <span>Total</span>
                 <span>₹{preview.total}</span>
@@ -305,7 +308,7 @@ export function CheckoutPage() {
                 </div>
                 <div>
                   <dt>Estimated delivery</dt>
-                  <dd>about {preview.etaMinutes} min (the server’s estimate)</dd>
+                  <dd>about {preview.etaMinutes} min (the server’s estimate: preparation time plus travel)</dd>
                 </div>
                 <div>
                   <dt>Diet in force</dt>

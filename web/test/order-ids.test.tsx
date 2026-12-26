@@ -74,8 +74,9 @@ test("the actual order ID is shown in the orders list and on the order page", as
   server.state.orders = [wire(GOOD)];
   open("#/orders");
   render(<App />);
-  await screen.findByText(GOOD);
+  expect((await screen.findAllByText(GOOD)).length).toBeGreaterThan(0);
   open(`#/orders/${GOOD}`);
-  await waitFor(() => expect(screen.getAllByText(GOOD).length).toBeGreaterThan(0));
+  await screen.findByRole("heading", { level: 1, name: "Spice Room" }, { timeout: 4000 });
+  expect(screen.getByText(GOOD)).toBeTruthy();
   expect(screen.getByText(/Order ID/)).toBeTruthy();
 });

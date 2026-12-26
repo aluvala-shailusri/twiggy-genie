@@ -279,3 +279,14 @@ li[data-state="failed"] > .activity-mark { background: var(--red); }
 .suggest-actions .button { min-height: 2.2rem; padding: 0 0.9rem; font-size: 0.85rem; }
 @media (max-width: 960px) { .chat-main { max-height: none; min-height: 26rem; } .chat-log { max-height: calc(100vh - 20rem); } }
 .suggest-actions .button { padding: 0 0.7rem; text-decoration: none; }
+
+/* Very narrow phones (320px): nothing may push the page wider than the screen. */
+@media (max-width: 360px) {
+  .hero, .hero-copy, .ask-bar { min-width: 0; max-width: 100%; }
+  .hero h1 { font-size: 2rem; overflow-wrap: anywhere; }
+  .hero-sub { overflow-wrap: anywhere; }
+  .ask-bar { flex-wrap: wrap; border-radius: 1.2rem; padding: 0.4rem; }
+  .ask-bar input { flex-basis: 8rem; }
+  .input-row { flex-wrap: wrap; }
+  .input-row > input { min-width: 0; flex: 1 1 8rem; }
+}

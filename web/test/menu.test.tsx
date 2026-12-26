@@ -53,7 +53,7 @@ test("a restaurant card opens its menu from the public API, with the header fact
   expect(api.menuUrls()[0]!.pathname).toBe("/api/public/restaurants/R001/menu");
   expect(Object.fromEntries(api.menuUrls()[0]!.searchParams)).toEqual({ limit: "24", offset: "0" });
   const header = title.closest("header")!;
-  for (const text of ["South Indian", "Pune", "4.4", "Open now", "10:00–23:00", "₹₹₹"]) expect(header.textContent).toContain(text);
+  for (const text of ["South Indian", "Pune", "4.4", "Open for orders", "10:00–23:00", "₹₹₹"]) expect(header.textContent).toContain(text);
   expect(document.activeElement).toBe(title);
   expect(screen.getByText("Showing 1–2 of 2 dishes")).toBeTruthy();
 
@@ -74,6 +74,24 @@ test("menu dishes without a confident photo match show a placeholder and nothing
 
   expect(container.querySelector("main img")).toBeNull();
   expect(screen.queryAllByRole("button", { name: /^add/i })).toHaveLength(0);
+});
+
+test("the dish detail shows the same picture as its card, and the placeholder only when the card has none", async () => {
+  serve([ok(menu([dish("D0001", "Gulab Jamun"), dish("D0002", "Chef Special")]))]);
+  open("#/restaurants/R001");
+  const { container } = render(<App />);
+  await screen.findByRole("heading", { level: 1, name: "Spice Room" });
+  const user = userEvent.setup();
+  const cardImg = container.querySelector('[data-dish-id="D0001"] img') as HTMLImageElement | null;
+  expect(cardImg).not.toBeNull();
+  await user.click(container.querySelector('[data-dish-id="D0001"]') as HTMLElement);
+  const dialog = await screen.findByRole("dialog");
+  const modalImg = dialog.querySelector("img") as HTMLImageElement | null;
+  expect(modalImg?.getAttribute("src")).toBe(cardImg!.getAttribute("src"));
+  expect(within(dialog).queryByText("No dish photo")).toBeNull();
+  await user.click(within(dialog).getByRole("button", { name: "Close dish details" }));
+  await user.click(container.querySelector('[data-dish-id="D0002"]') as HTMLElement);
+  expect(within(await screen.findByRole("dialog")).getByText("No dish photo")).toBeTruthy();
 });
 
 test("opening a menu directly does not load discovery; going back then does", async () => {

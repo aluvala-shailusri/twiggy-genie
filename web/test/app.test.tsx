@@ -65,7 +65,7 @@ test("shows catalog values as given: names, ratings, cuisine, open state, price 
 
   const [open, closed] = cards(container, "restaurant") as unknown as HTMLElement[];
   expect(within(open!).getByRole("heading", { name: "Spice Room, view menu" })).toBeTruthy();
-  expect(open!.textContent).toContain("Open now");
+  expect(open!.textContent).toContain("Open for orders");
   expect(open!.textContent).toContain("4.4");
   expect(open!.textContent).toContain("South Indian");
   expect(open!.textContent).toContain("₹₹");

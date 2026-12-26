@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import type { PhotoId } from "../food/photos";
 import type { Dish } from "../food/types";
+import { FoodImage } from "./FoodImage";
 import { allergenText, Rating, VEG_LABEL, VegMark } from "./Badges";
 import { Dialog } from "./Dialog";
 import { CloseIcon, PlateIcon } from "./Icons";
@@ -7,15 +9,22 @@ import { CloseIcon, PlateIcon } from "./Icons";
 const SPICE = ["Not spicy", "Mild", "Medium", "Hot", "Very hot", "Extra hot"];
 
 /** A detail panel. `children` is whatever the screen offers to do with the dish, such as adding it. */
-export function DishModal({ dish, restaurantName, onClose, returnFocus, children }: { dish: Dish; restaurantName: string; onClose: () => void; returnFocus: HTMLElement | null; children?: ReactNode }) {
+export function DishModal({ dish, restaurantName, photo, onClose, returnFocus, children }: { dish: Dish; restaurantName: string; photo?: PhotoId; onClose: () => void; returnFocus: HTMLElement | null; children?: ReactNode }) {
   return (
     <Dialog labelledBy="dish-title" onClose={onClose} returnFocus={returnFocus}>
       <button type="button" className="icon-button modal-close" aria-label="Close dish details" onClick={onClose}>
         <CloseIcon />
       </button>
       <div className="modal-media">
-        <PlateIcon />
-        <span>No dish photo</span>
+        {photo ? (
+          // The same picture the card showed, never a different one.
+          <FoodImage photo={photo} label={dish.name} sizes="(min-width: 640px) 520px, 92vw" eager />
+        ) : (
+          <>
+            <PlateIcon />
+            <span>No dish photo</span>
+          </>
+        )}
       </div>
       <div className="modal-body">
         <p className="kicker">{restaurantName}</p>

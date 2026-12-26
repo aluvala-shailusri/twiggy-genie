@@ -411,3 +411,9 @@ test("the readers refuse answers that break the contract", () => {
   expect(() => parsePreview({ ...preview, items: [] })).toThrow();
   expect(() => parsePreview({ ...preview, confirmationId: undefined })).toThrow();
 });
+
+test("checkout states that no fees or taxes are charged, and what the estimate covers", async () => {
+  await checkout();
+  expect(screen.getByText(/₹0 \(none are charged\)/)).toBeTruthy();
+  expect(screen.getByText(/preparation time plus travel/)).toBeTruthy();
+});

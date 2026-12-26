@@ -19,7 +19,7 @@ export function RestaurantCard({ listing, filtered }: { listing: Listing; filter
           </span>
         )}
         <span className={`open-state ${restaurant.isOpen ? "is-open" : "is-closed"}`}>
-          {restaurant.isOpen ? "Open now" : "Closed"}
+          {restaurant.isOpen ? "Open for orders" : "Closed"}
         </span>
       </div>
       <div className="card-body">

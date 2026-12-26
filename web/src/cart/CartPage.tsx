@@ -164,7 +164,7 @@ export function CartPage() {
         {ready?.restaurant && (
           <p className="meta">
             <a href={menuHref(ready.restaurant.id)}>{ready.restaurant.name}</a>
-            <span className={`open-state-text ${ready.restaurant.isOpen ? "is-open" : "is-closed"}`}>{ready.restaurant.isOpen ? "Open now" : "Closed"}</span>
+            <span className={`open-state-text ${ready.restaurant.isOpen ? "is-open" : "is-closed"}`}>{ready.restaurant.isOpen ? "Open for orders" : "Closed"}</span>
           </p>
         )}
       </header>

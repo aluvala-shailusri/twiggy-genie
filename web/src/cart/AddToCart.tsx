@@ -8,12 +8,13 @@ import type { Dish } from "../food/types";
 import { navigate, type Route } from "../router";
 import { useCart } from "./CartContext";
 import { CartReview } from "./CartReview";
+import { blockedReason } from "../food/eligibility";
 import { FIX_IN_PROFILE, refusalText } from "./messages";
 
 const NEEDS_REPLACE = new Set(["DIFFERENT_RESTAURANT", "CART_STALE"]);
 
 /** Adds one of a dish to the signed-in visitor's cart, and says what the server answered. */
-export function AddToCart({ dish, restaurantName, route, onClose, variant = "full" }: { dish: Dish; restaurantName: string; route: Route; onClose: () => void; variant?: "full" | "card" }) {
+export function AddToCart({ dish, restaurantName, restaurantOpen, route, onClose, variant = "full" }: { dish: Dish; restaurantName: string; restaurantOpen?: boolean; route: Route; onClose: () => void; variant?: "full" | "card" }) {
   const auth = useAuth();
   const cart = useCart();
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; code?: string | null } | null>(null);
@@ -82,6 +83,21 @@ export function AddToCart({ dish, restaurantName, route, onClose, variant = "ful
 
   const current = cart.state.status === "ready" ? cart.state.cart : null;
   const card = variant === "card";
+  // Told in advance, from what the server reports in force. The server still decides on every add.
+  const blocked = blockedReason(dish, restaurantOpen, current ? current.effective : null);
+  if (blocked) {
+    return (
+      <div className={card ? "add-to-cart is-card" : "add-to-cart"}>
+        <button type="button" className="button" disabled aria-describedby={`why-${dish.id}`}>
+          {card && <CartIcon />}
+          Can’t add
+        </button>
+        <p id={`why-${dish.id}`} className="field-hint">
+          {refusalText(blocked)}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className={card ? "add-to-cart is-card" : "add-to-cart"}>
       {!card && inCart !== undefined && <p className="field-hint">In your cart: {inCart}</p>}

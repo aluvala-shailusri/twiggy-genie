@@ -53,7 +53,7 @@ function Header({ restaurant }: { restaurant: Restaurant }) {
         <span>{restaurant.city}</span>
         <Rating value={restaurant.rating} />
         <span className={`open-state-text ${restaurant.isOpen ? "is-open" : "is-closed"}`}>
-          {restaurant.isOpen ? "Open now" : "Closed"}
+          {restaurant.isOpen ? "Open for orders" : "Closed"}
         </span>
         {restaurant.openHours && (
           <span>
@@ -178,8 +178,8 @@ export function MenuPage({ id }: { id: string }) {
       </div>
 
       {open && restaurant && (
-        <DishModal dish={open} restaurantName={restaurant.name} onClose={() => setOpen(null)} returnFocus={opener.current}>
-          <AddToCart dish={open} restaurantName={restaurant.name} route={{ name: "menu", id }} onClose={() => setOpen(null)} />
+        <DishModal dish={open} restaurantName={restaurant.name} photo={photos.get(open.id)} onClose={() => setOpen(null)} returnFocus={opener.current}>
+          <AddToCart dish={open} restaurantName={restaurant.name} restaurantOpen={restaurant.isOpen} route={{ name: "menu", id }} onClose={() => setOpen(null)} />
         </DishModal>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { PAGE_SIZE, type CatalogError, type Page } from "../api/catalog";
+import { useCart } from "../cart/CartContext";
 import { DishCard } from "../components/DishCard";
 import { Hero, HowItWorks } from "../components/Hero";
 import { RestaurantCard } from "../components/RestaurantCard";
@@ -7,6 +8,7 @@ import { scrollToElement } from "../components/scroll";
 import { ErrorState, LoadingState } from "../components/States";
 import { CITIES } from "../food/cuisines";
 import { dishPhotos } from "../food/dishPhoto";
+import { blockedReason, type InForce } from "../food/eligibility";
 import type { DishEntry } from "../food/types";
 import { CategoryStrip, FilterBar } from "./Filters";
 import { NoMatches } from "./NoMatches";
@@ -18,10 +20,12 @@ const isFiltered = (filters: Filters) =>
   Boolean(filters.q.trim() || filters.cuisine || filters.diet || filters.maxDishPrice || filters.minRating);
 
 /** The best-rated dishes among the restaurants on this page. It is the catalog's rating, not a ranking made here. */
-function topDishes(page: Page): DishEntry[] {
+function topDishes(page: Page, inForce: InForce | null): DishEntry[] {
   const seen = new Set<string>();
   return page.listings
     .flatMap(({ restaurant, dishes }) => dishes.map((dish) => ({ dish, restaurant })))
+    // A dish this person's diet or allergies rule out is never recommended. Closed restaurants stay, marked as such.
+    .filter(({ dish, restaurant }) => !["DIET_BLOCKED", "ALLERGEN_BLOCKED"].includes(blockedReason(dish, restaurant.isOpen, inForce) ?? ""))
     .filter(({ dish }) => !seen.has(dish.id) && seen.add(dish.id))
     .sort((a, b) => b.dish.rating - a.dish.rating)
     .slice(0, POPULAR_COUNT);
@@ -52,6 +56,7 @@ function failureText(error: CatalogError): { title: string; text: string; reset?
 /** Food discovery on the live catalog. */
 export function DiscoverPage() {
   const discovery = useDiscovery();
+  const cart = useCart();
   const { filters, result, offset, pending, goTo } = discovery;
   const dishesRef = useRef<HTMLElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -90,7 +95,7 @@ export function DiscoverPage() {
   const busy = result.status === "loading" || pending;
 
   const failure = result.status === "error" ? failureText(result.error) : null;
-  const dishes = result.status === "ready" ? topDishes(result.page) : [];
+  const dishes = result.status === "ready" ? topDishes(result.page, cart.state.status === "ready" ? cart.state.cart.effective : null) : [];
   const photos = dishPhotos(dishes);
 
   return (

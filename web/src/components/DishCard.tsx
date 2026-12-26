@@ -43,7 +43,7 @@ export function DishCard({ entry: { dish, restaurant }, photo }: { entry: DishEn
           · {restaurant.cuisine}
         </p>
         <p className="allergens">{allergenText(dish.allergens)}</p>
-        <AddToCart dish={dish} restaurantName={restaurant.name} route={{ name: "home" }} onClose={() => undefined} variant="card" />
+        <AddToCart dish={dish} restaurantName={restaurant.name} restaurantOpen={restaurant.isOpen} route={{ name: "home" }} onClose={() => undefined} variant="card" />
       </div>
     </article>
   );

@@ -28,7 +28,7 @@ export interface Restaurant {
 /** A dish with where it comes from, so a card can lead to that restaurant's menu. */
 export interface DishEntry {
   dish: Dish;
-  restaurant: Pick<Restaurant, "id" | "name" | "cuisine">;
+  restaurant: Pick<Restaurant, "id" | "name" | "cuisine" | "isOpen">;
 }
 
 export type DietFilter = "veg" | "jain" | "eggetarian" | "nonveg";
