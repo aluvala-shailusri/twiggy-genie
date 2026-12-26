@@ -1,3 +1,4 @@
+import { SetupPrompt } from "../profile/SetupPrompt";
 import { useEffect, useState } from "react";
 import { signature, type Cart, type CartLine } from "../api/cart";
 import type { HttpError } from "../api/http";
@@ -154,6 +155,7 @@ export function CartPage() {
 
   return (
     <div className="page cart-page">
+      <SetupPrompt />
       <header className="menu-head">
         <p className="kicker">Your order</p>
         <h1 id="cart-title" tabIndex={-1}>

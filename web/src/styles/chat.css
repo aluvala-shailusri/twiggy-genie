@@ -351,3 +351,11 @@
   place-items: center;
   text-decoration: none;
 }
+
+.chat-setup {
+  grid-column: 1 / -1;
+}
+
+.chat-setup:empty {
+  display: none;
+}

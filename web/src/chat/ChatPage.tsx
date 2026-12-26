@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useCart } from "../cart/CartContext";
 import { GENIE_DRAFT_KEY } from "../components/Hero";
 import { ChatCart } from "./ChatCart";
+import { SetupPrompt } from "../profile/SetupPrompt";
 import { ApprovalCard, CancellationCard, ProposalCard, ReconciliationCard, reviewErrorText } from "./Cards";
 
 interface Line {
@@ -407,6 +408,9 @@ export function ChatPage() {
 
   return (
     <div className="page chat">
+      <div className="chat-setup">
+        <SetupPrompt />
+      </div>
       <aside className={`chat-history panel${drawer ? " is-open" : ""}`} aria-label="Conversations">
         <div className="chat-history-head">
           <h2>Conversations</h2>

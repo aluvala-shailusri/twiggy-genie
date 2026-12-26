@@ -1,3 +1,4 @@
+import { SetupPrompt } from "../profile/SetupPrompt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isOrderId, placeOrder, previewOrder, previewSignature, type Preview } from "../api/orders";
 import { HttpError } from "../api/http";
@@ -212,6 +213,7 @@ export function CheckoutPage() {
       <a className="back-link" href="#/cart">
         <span aria-hidden="true">←</span> Back to cart
       </a>
+      <SetupPrompt />
       <header className="menu-head">
         <p className="kicker">Checkout</p>
         <h1 id="checkout-title" tabIndex={-1}>

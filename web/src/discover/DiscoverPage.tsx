@@ -7,6 +7,7 @@ import { CITIES } from "../food/cuisines";
 import { dishPhotos } from "../food/dishPhoto";
 import type { DishEntry } from "../food/types";
 import { FilterBar } from "./Filters";
+import { NoMatches } from "./NoMatches";
 import { INITIAL, useDiscovery, type Filters } from "./useDiscovery";
 import type { CatalogError } from "../api/catalog";
 
@@ -71,22 +72,18 @@ export function DiscoverPage() {
             );
           })()
         ) : (
-          <Results page={result.page} filtered={filtered} offset={offset} onPage={goTo} onReset={reset} />
+          <Results page={result.page} filtered={filtered} filters={filters} offset={offset} onPage={goTo} onChange={change} onReset={reset} />
         )}
       </div>
     </div>
   );
 }
 
-type ResultsProps = { page: Page; filtered: boolean; offset: number; onPage: (offset: number) => void; onReset: () => void };
+type ResultsProps = { page: Page; filtered: boolean; filters: Filters; onChange: (next: Partial<Filters>) => void; offset: number; onPage: (offset: number) => void; onReset: () => void };
 
-function Results({ page, filtered, offset, onPage, onReset }: ResultsProps) {
+function Results({ page, filtered, filters, onChange, offset, onPage, onReset }: ResultsProps) {
   if (page.total === 0 || page.listings.length === 0) {
-    return (
-      <EmptyState title="Nothing matches" action={{ label: "Clear filters", onClick: onReset }}>
-        No restaurants in {page.city} fit these filters. Try another word, cuisine or diet.
-      </EmptyState>
-    );
+    return <NoMatches filters={filters} city={page.city} onApply={onChange} onReset={onReset} />;
   }
 
   const dishes = topDishes(page);

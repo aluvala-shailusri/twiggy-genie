@@ -439,15 +439,18 @@ Run `npm run migrate` first: it needs `migrations/004_agent.sql`, `005_safety_po
 
 ### Model and cost
 
-- Tested with `gemini-3.8-flash`. The ID is used exactly as configured, with no fallback to another model.
+- Default and tested: `gemini-3.5-flash-lite` (26 December 2026: single requests 1.8 s, whole chat turns 6 to 17 s with
+  tool calls). The ID is used exactly as configured, with no fallback to another model.
 - On 25 December 2026 Google's pricing page listed a free tier for it (input and output free of charge).
   Paid prices were $0.75 / $3.75 per million input / output tokens until 31 December 2026, then $1.50 / $7.50.
   Whether your project is billed depends on its own billing setting; the application cannot tell.
 - **On the free tier Google uses prompts and replies to improve its products.** Chat text and the user's
   food settings are sent to the model, so use synthetic test profiles. See [Privacy](#privacy).
 - Free-tier rate limits are per project and not published for this model. See the AI Studio dashboard.
-- **It was slow when tested:** single requests took 68 to 159 seconds on 25 December 2026, more than the
-  60 second default. Raise `GEMINI_TIMEOUT_MS` (for example to 200000) if turns end in `PROVIDER_TIMEOUT`.
+- **`gemini-3.8-flash` was not usable on 26 December 2026:** requests either stalled past 45 s or returned HTTP 503
+  "high demand", and its lowest supported thinking level (`LOW`) is already what is sent. `gemini-3.5-flash` took
+  19 s for one call. Keep `GEMINI_TIMEOUT_MS` small (20000 is used here; a turn gets three times it) so a stalled
+  provider fails in under a minute instead of minutes.
 - `npm run live:gemini` is an optional check: exactly two model requests, no database, nothing ordered.
 
 ### Benchmark plan (PERF-01, not yet run)
