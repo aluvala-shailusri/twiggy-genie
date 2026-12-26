@@ -387,3 +387,49 @@ test("repeated successful tool steps are shown once with a count, and a failure 
   const grouped = groupTools([step(0, "search_restaurants", "ok"), step(1, "search_restaurants", "ok"), step(2, "search_restaurants", "failed"), step(3, "add_to_cart", "ok")]);
   expect(grouped.map((g) => [g.tool, g.state, g.count])).toEqual([["search_restaurants", "ok", 2], ["search_restaurants", "failed", 1], ["add_to_cart", "ok", 1]]);
 });
+
+test("a finished search with no matches is not shown as a successful match", async () => {
+  const g = genie();
+  const release = deferred();
+  g.state.send = () => release.answer();
+  const user = await open();
+  await screen.findByRole("heading", { name: "What are you hungry for?" });
+  await type(user, "veg biryani under 300");
+  release.release(
+    await sse([
+      ["tool_start", { tool: "search_restaurants" }],
+      ["tool_result", { tool: "search_restaurants", ok: true, result: { restaurants: [] } }],
+      ["message_delta", { text: "I found no dishes in the catalog that match in Bengaluru.", source: "server" }],
+      ["complete", { stopReason: "STOP" }],
+    ]),
+  );
+  const activity = await screen.findByRole("list", { name: "Genie’s activity" });
+  expect(within(activity).getByText("Searching restaurants — no matches")).toBeTruthy();
+  expect(within(activity).queryByText(/✓/)).toBeNull();
+});
+
+test("the Live Cart reloads as soon as Genie's cart step finishes, not only when the turn ends", async () => {
+  const g = genie();
+  let release!: () => void;
+  const encoder = new TextEncoder();
+  g.state.send = () =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(`event: tool_start\ndata: ${JSON.stringify({ tool: "add_to_cart" })}\n\n`));
+            controller.enqueue(encoder.encode(`event: tool_result\ndata: ${JSON.stringify({ tool: "add_to_cart", ok: true, result: {} })}\n\n`));
+            release = () => controller.close();
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+  const user = await open();
+  await screen.findByRole("heading", { name: "What are you hungry for?" });
+  const before = g.server.of("GET", "/cart").length;
+  await type(user, "add one idli");
+  await waitFor(() => expect(g.server.of("GET", "/cart").length).toBeGreaterThan(before));
+  expect(screen.getByRole("list", { name: "Genie’s activity" })).toBeTruthy(); // the turn is still running
+  release();
+});

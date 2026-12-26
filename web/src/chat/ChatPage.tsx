@@ -22,9 +22,11 @@ interface Tool {
   key: number;
   tool: string;
   state: "running" | "ok" | "failed";
+  empty?: boolean;
 }
 type Phase = "idle" | "sending" | "interrupted";
 
+const CART_TOOLS = new Set(["add_to_cart", "preview_order", "place_order", "cancel_order"]);
 const EXAMPLES = ["Find a spicy vegetarian dinner under ₹400", "What’s good for a quick lunch near me?", "Show me what’s in my cart", "Where is my last order?"];
 
 const ERRORS: Record<string, string> = {
@@ -39,6 +41,7 @@ const ERRORS: Record<string, string> = {
   PROVIDER_AUTH: "Genie can’t sign in to its AI service. This needs fixing on our side.",
   MODEL_UNAVAILABLE: "Genie’s AI model isn’t available right now. This needs fixing on our side.",
   PROVIDER_TIMEOUT: "Genie’s AI service took too long to answer. Try again in a moment.",
+  PROVIDER_BUSY: "Genie's AI service is temporarily busy. Your request couldn't be completed. Any actions already completed have been retained. Please check your cart before trying again.",
   PROVIDER_ERROR: "Genie’s AI service had a problem. Try again in a moment.",
   TURN_TIMEOUT: "Genie ran out of time on that message. Check the conversation, then try again.",
 };
@@ -261,9 +264,11 @@ export function ChatPage() {
               setTools((t) => [...t, { key: toolNo++, tool: event.tool, state: "running" }]);
               break;
             case "tool_result":
+              // The cart changes as Genie works, so the Live Cart follows each cart step, not only the end of the turn.
+              if (CART_TOOLS.has(event.tool)) void cart.reload();
               setTools((t) => {
                 const i = t.findIndex((x) => x.tool === event.tool && x.state === "running");
-                return i < 0 ? t : t.map((x, j) => (j === i ? { ...x, state: event.ok ? "ok" : "failed" } : x));
+                return i < 0 ? t : t.map((x, j) => (j === i ? { ...x, state: event.ok ? "ok" : "failed", empty: event.empty } : x));
               });
               break;
             case "suggestions":
@@ -311,6 +316,7 @@ export function ChatPage() {
       if (end.kind === "interrupted") {
         // The message may or may not have been processed. It is not sent again.
         setPhase("interrupted");
+        void cart.reload();
         setNotice("The connection dropped before Genie finished. Your message was not sent again. Check the conversation to see what happened.");
         return;
       }
@@ -516,7 +522,7 @@ export function ChatPage() {
                 <li key={t.key} data-state={t.state}>
                   {toolLabel(t.tool)}
                   {t.count > 1 ? ` ×${t.count}` : ""}
-                  {t.state === "running" ? "…" : t.state === "ok" ? " ✓" : " (didn’t work)"}
+                  {t.state === "running" ? "…" : t.state === "ok" ? (t.empty ? " — no matches" : " ✓") : " (didn’t work)"}
                 </li>
               ))}
             </ul>

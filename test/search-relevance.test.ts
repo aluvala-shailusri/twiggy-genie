@@ -109,7 +109,7 @@ describe("Genie search relevance and natural-language ordering", () => {
     const user = await fx.user({ city: "Bengaluru", diet: "veg", allergens: ["dairy"] });
     const veg = await user.send("show me a non-veg dish", [call("search_restaurants", { vegType: "nonveg" }), say("NONE")]);
     assert.deepEqual(veg.of("suggestions"), []);
-    assert.match(veg.of("message_delta")[0].text, /saved veg diet/);
+    assert.match(veg.of("message_delta")[0].text, /your veg diet and excluding dairy/);
     const salad = await user.send("any salad", [call("search_restaurants", { q: "salad" }), say("NONE")]);
     assert.deepEqual(names(salad), ["Quinoa Salad"]); // the paneer salad lists dairy
   });
@@ -170,5 +170,35 @@ describe("Genie search relevance and natural-language ordering", () => {
     assert.ok(answer.suggestions.length >= 1);
     assert.deepEqual(Object.keys(answer.suggestions[0]).sort(), ["dishId", "name", "price", "rating", "restaurantId", "restaurantName", "vegType"]);
     assert.ok(!JSON.stringify(fx.model.requests.at(-1)!.contents).includes('"suggest"'));
+  });
+});
+
+describe("a fresh chat does not talk about old orders, and an add request is explained", () => {
+  let fx: Awaited<ReturnType<typeof agentFixture>>;
+  before(async () => {
+    fx = await agentFixture({}, {}, DATA);
+  });
+  after(() => fx?.stop());
+
+  test("an old order is mentioned only when the message asks about orders", async () => {
+    const user = await fx.user();
+    const card = await user.preview("D0001", 1);
+    assert.equal((await user.decide(card)).status, 200);
+    const fresh = await user.send("show me a quinoa salad", [call("search_restaurants", { q: "quinoa salad" }), say("NONE")]);
+    assert.ok(!/most recent order|recorded as/i.test(fresh.of("message_delta").map((d) => d.text).join("")));
+    const greeting = await user.send("hi", [say("GREETING")]);
+    assert.ok(!/most recent order|recorded as/i.test(greeting.of("message_delta").map((d) => d.text).join("")));
+    const asked = await user.send("where is my order?", [say("NONE")]);
+    assert.match(asked.of("message_delta").map((d) => d.text).join(""), /most recent order/i);
+  });
+
+  test("when asked to add 'the best' dish, Genie says it has not added one and what it needs", async () => {
+    const user = await fx.user();
+    const turn = await user.send("add the best biryani", [call("search_restaurants", { q: "biryani" }), say("NONE")]);
+    const text = turn.of("message_delta").map((d) => d.text).join("");
+    assert.match(text, /not added anything to your cart yet/);
+    assert.match(text, /Tell me which one/);
+    const cart = await fx.database.db.query("SELECT count(*)::int AS n FROM cart_items WHERE user_id = $1", [user.id]);
+    assert.equal(cart.rows[0].n, 0);
   });
 });

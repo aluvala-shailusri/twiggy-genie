@@ -68,3 +68,14 @@ test("an order list or detail carrying a malformed id is an error, never a link"
   await screen.findByRole("alert");
   expect(document.querySelector('a[href*="o-9"]')).toBeNull();
 });
+
+test("the actual order ID is shown in the orders list and on the order page", async () => {
+  const server = shop();
+  server.state.orders = [wire(GOOD)];
+  open("#/orders");
+  render(<App />);
+  await screen.findByText(GOOD);
+  open(`#/orders/${GOOD}`);
+  await waitFor(() => expect(screen.getAllByText(GOOD).length).toBeGreaterThan(0));
+  expect(screen.getByText(/Order ID/)).toBeTruthy();
+});

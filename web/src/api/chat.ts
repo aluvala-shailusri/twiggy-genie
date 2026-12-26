@@ -251,7 +251,7 @@ export async function reconcileCartOperation(conversationId: string, operationId
 /** What the server announced during one turn. Unknown events are dropped. */
 export type TurnEvent =
   | { type: "tool_start"; tool: string }
-  | { type: "tool_result"; tool: string; ok: boolean }
+  | { type: "tool_result"; tool: string; ok: boolean; empty?: boolean }
   | { type: "message"; text: string }
   | { type: "suggestions"; items: Suggestion[] }
   | { type: "approval"; approval: Approval }
@@ -267,7 +267,10 @@ function toEvent(name: string, data: unknown): TurnEvent | null {
       case "tool_start":
         return { type: "tool_start", tool: line(r?.tool, 60) ?? "tool" };
       case "tool_result":
-        return { type: "tool_result", tool: line(r?.tool, 60) ?? "tool", ok: r?.ok === true };
+        const found = record(r?.result)?.restaurants;
+        // A finished search that matched nothing is not a successful match.
+        const empty = r?.tool === "search_restaurants" && Array.isArray(found) && found.length === 0;
+        return { type: "tool_result", tool: line(r?.tool, 60) ?? "tool", ok: r?.ok === true, ...(empty ? { empty } : {}) };
       case "suggestions":
         return { type: "suggestions", items: parseSuggestions(r?.items) };
       case "message_delta":

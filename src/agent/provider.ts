@@ -48,6 +48,7 @@ export type ProviderCode =
   | "PROVIDER_QUOTA"
   | "PROVIDER_AUTH"
   | "MODEL_UNAVAILABLE"
+  | "PROVIDER_BUSY"
   | "PROVIDER_ERROR"
   | "ABORTED";
 
@@ -67,6 +68,24 @@ const STATUS_CODES: Record<number, ProviderCode> = {
   504: "PROVIDER_TIMEOUT",
 };
 
+/** One extra attempt, for HTTP 503 only, and only before any of the reply has arrived. */
+const RETRY_BASE_MS = 500;
+const RETRY_CAP_MS = 2_000;
+export const retryDelayMs = (attempt: number, random = Math.random()) =>
+  Math.min(RETRY_CAP_MS, Math.round(RETRY_BASE_MS * 2 ** attempt * (0.5 + random)));
+
+/** Resolves early when `signal` aborts; the caller checks why. */
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+  });
+
 type StreamingModels = {
   generateContentStream(params: GenerateContentParameters): Promise<AsyncIterable<GenerateContentResponse>>;
 };
@@ -82,6 +101,7 @@ export interface GeminiOptions {
 export function geminiProvider(
   { apiKey, model, timeoutMs = 60_000, maxOutputTokens = 2048 }: GeminiOptions,
   models: StreamingModels = new GoogleGenAI({ apiKey, vertexai: false }).models,
+  wait: typeof pause = pause,
 ): ModelProvider {
   return {
     async generate({ system, contents, tools, signal, onText, maxOutputTokens: bound }) {
@@ -91,48 +111,60 @@ export function geminiProvider(
       const parts: Part[] = [];
       const usage: Usage = { promptTokens: 0, outputTokens: 0 };
       let finishReason: string | undefined;
-      try {
-        const stream = await models.generateContentStream({
-          model,
-          contents,
-          config: {
-            systemInstruction: system,
-            tools: [{ functionDeclarations: tools }],
-            maxOutputTokens: Math.min(maxOutputTokens, bound ?? maxOutputTokens),
-            // Gemini 3 thinking counts against the output bound.
-            ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-            abortSignal: AbortSignal.any([signal, timeout]),
-            // One attempt: a retry would spend quota the turn's limits do not count.
-            httpOptions: { retryOptions: { attempts: 1 } },
-          },
-        });
-        for await (const chunk of stream) {
-          firstChunkMs ??= Date.now() - started;
-          const candidate = chunk.candidates?.[0];
-          for (const part of candidate?.content?.parts ?? []) {
-            appendPart(parts, part);
-            if (part.text && !part.thought) onText(part.text);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const stream = await models.generateContentStream({
+            model,
+            contents,
+            config: {
+              systemInstruction: system,
+              tools: [{ functionDeclarations: tools }],
+              maxOutputTokens: Math.min(maxOutputTokens, bound ?? maxOutputTokens),
+              // Gemini 3 thinking counts against the output bound.
+              ...(model.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+              abortSignal: AbortSignal.any([signal, timeout]),
+              // The SDK makes one attempt; the single 503 retry below is ours, so it stays inside this call's timeout.
+              httpOptions: { retryOptions: { attempts: 1 } },
+            },
+          });
+          for await (const chunk of stream) {
+            firstChunkMs ??= Date.now() - started;
+            const candidate = chunk.candidates?.[0];
+            for (const part of candidate?.content?.parts ?? []) {
+              appendPart(parts, part);
+              if (part.text && !part.thought) onText(part.text);
+            }
+            finishReason = candidate?.finishReason ?? (chunk.promptFeedback?.blockReason ? "BLOCKED" : finishReason);
+            const meta = chunk.usageMetadata;
+            if (meta) {
+              usage.promptTokens = meta.promptTokenCount ?? 0;
+              usage.outputTokens = Math.max(
+                (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
+                // In case output is counted under a name not read here.
+                (meta.totalTokenCount ?? 0) - usage.promptTokens,
+                0,
+              );
+            }
           }
-          finishReason = candidate?.finishReason ?? (chunk.promptFeedback?.blockReason ? "BLOCKED" : finishReason);
-          const meta = chunk.usageMetadata;
-          if (meta) {
-            usage.promptTokens = meta.promptTokenCount ?? 0;
-            usage.outputTokens = Math.max(
-              (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
-              // In case output is counted under a name not read here.
-              (meta.totalTokenCount ?? 0) - usage.promptTokens,
-              0,
-            );
+          break;
+        } catch (error) {
+          if (signal.aborted) throw new ProviderError("ABORTED");
+          if (timeout.aborted) throw new ProviderError("PROVIDER_TIMEOUT");
+          const status = error instanceof ApiError ? error.status : 0;
+          // Nothing of the reply was received, so nothing was shown or recorded twice. Tools run only after a reply.
+          if (status === 503 && attempt === 0 && firstChunkMs === undefined) {
+            console.error("Gemini request failed: HTTP 503, retrying once");
+            const both = AbortSignal.any([signal, timeout]);
+            await wait(retryDelayMs(attempt), both);
+            if (signal.aborted) throw new ProviderError("ABORTED");
+            if (timeout.aborted) throw new ProviderError("PROVIDER_TIMEOUT");
+            continue;
           }
+          const code = status === 503 ? "PROVIDER_BUSY" : (STATUS_CODES[status] ?? "PROVIDER_ERROR");
+          // Code and status only: SDK messages can quote the request or the key.
+          console.error(`Gemini request failed: ${code} (HTTP ${status || "none"})`);
+          throw new ProviderError(code);
         }
-      } catch (error) {
-        if (signal.aborted) throw new ProviderError("ABORTED");
-        if (timeout.aborted) throw new ProviderError("PROVIDER_TIMEOUT");
-        const status = error instanceof ApiError ? error.status : 0;
-        const code = STATUS_CODES[status] ?? "PROVIDER_ERROR";
-        // Code and status only: SDK messages can quote the request or the key.
-        console.error(`Gemini request failed: ${code} (HTTP ${status || "none"})`);
-        throw new ProviderError(code);
       }
       // A stream can end quietly when it is aborted.
       if (signal.aborted) throw new ProviderError("ABORTED");

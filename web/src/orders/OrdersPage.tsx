@@ -73,6 +73,9 @@ export function OrdersPage() {
                     {order.items.reduce((n, i) => n + i.quantity, 0)} items
                   </span>
                   <span>₹{order.total}</span>
+                  <span>
+                    Order ID <code className="order-id">{order.orderId}</code>
+                  </span>
                 </p>
                 <p className="allergens">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
                 {order.status !== "CANCELLED" && (() => {

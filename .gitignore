@@ -31,4 +31,5 @@ screenshots/
 
 # Pictures without a verified reuse licence stay on this machine
 local-only/
-eval/reports/
+eval/reports/*
+!eval/reports/latest.md

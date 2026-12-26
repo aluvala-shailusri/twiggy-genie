@@ -98,6 +98,7 @@ export const DEFAULT_TURN_LIMITS: TurnLimits = {
 const MAX_SEARCH_RESULTS = 8;
 /** A tool result larger than this is shortened before the model and the history get it. */
 const MAX_RESULT_CHARS = 12_000;
+const ASKS_ABOUT_ORDER = /\b(?:orders?|ordered|deliver(?:y|ed)|track(?:ing)?|status|cancel(?:led|lation)?|eta|arriv\w*)\b/i;
 /** Too little left of the token budget to be worth another call. */
 const MIN_OUTPUT_TOKENS = 256;
 
@@ -356,6 +357,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     otherCancellable: 0,
     refusals: [],
     restrictionsMentioned: Object.keys(reading.stated).length > 0,
+    wantedAdd: intent.action === "add",
     unsupported: [],
     unresolved: [],
     waived: [],
@@ -690,6 +692,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
           }))
           .filter((place: any) => place.dishes.length);
       }
+      if (name === "search_restaurants") facts.searched = { city: data.city, ...(Number(args.maxDishPrice) > 0 ? { maxDishPrice: Number(args.maxDishPrice) } : {}) };
       if (name === "get_menu") facts.menu = { name: data.restaurant.name, dishes: allowed(data.dishes) };
       if (name === "track_order") {
         facts.latestOrder = { restaurant: data.restaurant.name, status: data.status, total: data.total };
@@ -954,7 +957,8 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     }
     if (!failure) {
       // Where the last order stands, whenever the user may be asking about it.
-      if (!facts.tracked && (orderToolUsed || !succeeded)) {
+      // Only when the user is asking about orders: a fresh chat must not open with an old, cancelled one.
+      if (!facts.tracked && (orderToolUsed || (!succeeded && ASKS_ABOUT_ORDER.test(message)))) {
         const { rows } = await db.query<{ id: string }>(
           "SELECT id FROM orders WHERE user_id = $1 ORDER BY placed_at DESC, id LIMIT 1",
           [userId],

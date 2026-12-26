@@ -68,6 +68,10 @@ export interface Facts {
   /** The model's whole final answer. Used only when it is exactly one of the codes above. */
   intent: string;
   search?: ShownPlace[];
+  /** What the search covered, so an empty result can say which limits applied. */
+  searched?: { city: string; maxDishPrice?: number };
+  /** The message asked to add something to the cart. */
+  wantedAdd?: boolean;
   /** The search asked for lighter food, which is judged by dish name only. */
   healthy?: boolean;
   menu?: { name: string; dishes: ShownDish[] };
@@ -232,14 +236,20 @@ export function serverReply(facts: Facts): string {
     const shown = shortlist(search);
     const total = search.reduce((sum, place) => sum + place.dishes.length, 0);
     if (!shown.length) {
-      const diet = facts.inForce.diet ? ` Your saved ${facts.inForce.diet} diet is applied to every search.` : "";
-      lines.push(`I found no dishes in the catalog that match, within your limits.${diet} I have not substituted anything else. Try another dish or city.`);
+      const { diet, allergens } = facts.inForce;
+      const where = facts.searched ? ` in ${label(facts.searched.city)}${facts.searched.maxDishPrice ? ` at or under ₹${facts.searched.maxDishPrice}` : ""}` : "";
+      const applied = [diet ? `your ${diet} diet` : "", allergens.length ? `excluding ${allergens.join(", ")}` : ""].filter(Boolean);
+      const limits = applied.length ? ` Applied to every search: ${applied.join(" and ")}.` : "";
+      lines.push(`I found no dishes in the catalog that match${where}, within your limits.${limits} I have not changed your city, budget, diet or allergens, and have not substituted anything else. Try another dish or city.`);
     } else {
       const list = shown
         .map((dish, index) => `${index + 1}. ${label(dish.name)}, ${label(dish.restaurant.name)}, ₹${dish.price}${typeof dish.rating === "number" ? `, ★${dish.rating}` : ""}`)
         .join("\n");
       const more = total > shown.length ? ` (top ${shown.length} of ${total})` : "";
       lines.push(`Here are the best matches${more}:\n${list}\n`);
+      if (facts.wantedAdd && !facts.cartChanged && !facts.proposal && !facts.approval && !facts.committed?.length) {
+        lines.push("I have not added anything to your cart yet, because I will not choose a dish for you. Tell me which one (for example, “add number 1”) and how many.");
+      }
       if (facts.healthy) {
         lines.push("Lighter dishes are picked by name (salads, bowls, grilled, sprouts, millet, idli). The catalog has no nutrition information.");
       }

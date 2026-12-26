@@ -122,8 +122,19 @@ const DIETS = [
   /\b(?:only|strictly|pure)\s+(vegetarian|veg|eggetarian)\b/,
   /(?<!non[ -])\b(vegetarian|veg|eggetarian)(?:\s+(?:food|dishes|options))?\s+(?:only|please)\b/,
 ];
-const BUDGET =
-  /\b(?:budget(?:\s+is|\s+of)?|total(?:\s+(?:under|below|within|at most))?|spend(?:\s+(?:under|at most|no more than))?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})\b/;
+/** "₹1,000" and "1.5k" read as 1000 and 1500, so one pattern can find the amount. */
+export const plainAmounts = (text: string) =>
+  text
+    .replace(/(\d),(?=\d{3}\b)/g, "$1")
+    .replace(/\b(\d+(?:\.\d+)?)\s?k\b/g, (_, n: string) => String(Math.round(Number(n) * 1000)));
+const AMOUNT = String.raw`\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})\b`;
+const ORDER_WORD = String.raw`(?:whole|entire|overall|complete|full|total)\s+(?:order|meal|bill|cart|total)`;
+// A total for the whole order. "Under ₹600" on its own is a price for one dish and is not matched here.
+const BUDGET = new RegExp(
+  String.raw`\b(?:(?:max(?:imum)?\s+)?budget(?:\s+(?:is|of|limit|limit is))?|total(?:\s+order)?(?:\s+(?:under|below|within|at most|up to|upto))?|spend(?:\s+(?:under|at most|no more than))?` +
+    String.raw`|${ORDER_WORD}(?:\s+(?:(?:must|should|has to|have to)\s+)?(?:to\s+)?(?:be\s+)?(?:under|below|within|less than|at most|up to|upto|no more than|not more than|not exceeding))?` +
+    String.raw`|(?:do not|don't|dont|must not|should not|shouldn't|never)\s+exceed)${AMOUNT}`,
+);
 
 export function readRestrictions(message: string): Reading {
   const text = message.toLowerCase().replace(/[\u2018\u2019]/g, "'");
@@ -180,7 +191,7 @@ export function readRestrictions(message: string): Reading {
   }
   for (const [name] of text.matchAll(UNSUPPORTED_DIET)) unsupported.add(name);
 
-  const budget = BUDGET.exec(text)?.[1];
+  const budget = BUDGET.exec(plainAmounts(text))?.[1];
   if (budget && Number(budget) > 0 && Number(budget) <= 100_000) stated.maxTotal = Number(budget);
   if (allergens.size) stated.allergens = [...allergens].sort();
   const unread = OTHER_SCRIPT.test(message);

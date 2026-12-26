@@ -1011,3 +1011,4 @@ ul.menu-grid {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.order-id { font-size: 0.85em; overflow-wrap: anywhere; user-select: all; }

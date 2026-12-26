@@ -252,6 +252,9 @@ export function OrderPage({ id }: { id: string }) {
               <StatusBadge status={load.order.status} />
               <span>Placed {when(load.order.placedAt)}</span>
               <span>₹{load.order.total}</span>
+              <span>
+                Order ID <code className="order-id">{load.order.orderId}</code>
+              </span>
             </p>
           </header>
 

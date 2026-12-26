@@ -71,7 +71,11 @@ export function ApprovalCard({ approval, busy, error, onDecide }: { approval: Ap
       {approval.status === "PLACED" && (
         <p role="status">
           Order placed.{" "}
-          {approval.orderId && <a href={orderHref(approval.orderId)}>View your order</a>}
+          {approval.orderId && (
+            <>
+              Order ID: <code className="order-id">{approval.orderId}</code>. <a href={orderHref(approval.orderId)}>View your order</a>
+            </>
+          )}
         </p>
       )}
       {CLOSED[approval.status] && <p role="status">{CLOSED[approval.status]}</p>}

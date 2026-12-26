@@ -18,11 +18,11 @@ export const MCP_TOOLS = ["search_restaurants", "get_menu", "view_cart", "add_to
  * Repeated successful steps of the same kind are shown once with a count. A step that is running or
  * failed is always shown on its own, so a problem is never folded away.
  */
-export function groupTools<T extends { key: number; tool: string; state: "running" | "ok" | "failed" }>(tools: T[]) {
+export function groupTools<T extends { key: number; tool: string; state: "running" | "ok" | "failed"; empty?: boolean }>(tools: T[]) {
   const groups: (T & { count: number })[] = [];
   for (const tool of tools) {
     const last = groups.at(-1);
-    if (last && tool.state === "ok" && last.state === "ok" && last.tool === tool.tool) last.count++;
+    if (last && tool.state === "ok" && last.state === "ok" && last.tool === tool.tool && !tool.empty && !last.empty) last.count++;
     else groups.push({ ...tool, count: 1 });
   }
   return groups;
