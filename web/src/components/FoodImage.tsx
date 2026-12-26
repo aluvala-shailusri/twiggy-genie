@@ -20,16 +20,16 @@ export function FoodImage({ photo, label, caption, ...props }: Props) {
   return photo ? <Picture key={photo} photo={photo} label={label} caption={caption} {...props} /> : <Missing label={label} caption={caption} />;
 }
 
-/** An honest placeholder: an espresso and bronze pattern with initials, never a picture of something else. */
+/** An honest placeholder: a deep green pattern with initials, never a picture of something else. */
 const Missing = ({ label, caption }: { label?: string; caption?: string }) => (
   <span className="food-image is-missing">
     <svg className="pattern" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice">
       <defs>
-        <pattern id="bronze-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
-          <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#b07d45" strokeWidth="1" opacity="0.45" />
+        <pattern id="leaf-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
+          <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#8fc47a" strokeWidth="1" opacity="0.45" />
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#bronze-diamonds)" />
+      <rect width="100%" height="100%" fill="url(#leaf-diamonds)" />
     </svg>
     <span className="mono" aria-hidden="true">{initials(label ?? "")}</span>
     {caption && <span className="caption">{caption}</span>}

@@ -4,7 +4,9 @@ import { HttpError } from "../api/http";
 import { useAuth } from "../auth/AuthContext";
 import { useCart } from "../cart/CartContext";
 import { GENIE_DRAFT_KEY } from "../components/Hero";
-import { ChatCart } from "./ChatCart";
+import { LiveCartRail } from "../cart/LiveCartRail";
+import { NEW_CHAT_EVENT, NEW_CHAT_KEY } from "./newChat";
+import { toolLabel } from "./toolLabels";
 import { SetupPrompt } from "../profile/SetupPrompt";
 import { ApprovalCard, CancellationCard, ProposalCard, ReconciliationCard, reviewErrorText } from "./Cards";
 
@@ -19,19 +21,6 @@ interface Tool {
   state: "running" | "ok" | "failed";
 }
 type Phase = "idle" | "sending" | "interrupted";
-
-const TOOL_LABELS: Record<string, string> = {
-  search_restaurants: "Searching restaurants",
-  get_menu: "Reading the menu",
-  search_dishes: "Searching dishes",
-  add_to_cart: "Updating your cart",
-  view_cart: "Looking at your cart",
-  preview_order: "Preparing your order",
-  place_order: "Placing your order",
-  track_order: "Checking your order",
-  cancel_order: "Preparing a cancellation",
-};
-const toolLabel = (tool: string) => TOOL_LABELS[tool] ?? tool.replace(/_/g, " ");
 
 const EXAMPLES = ["Find a spicy vegetarian dinner under ₹400", "What’s good for a quick lunch near me?", "Show me what’s in my cart", "Where is my last order?"];
 
@@ -403,6 +392,35 @@ export function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // "New conversation" in the sidebar, pressed here or on another page.
+  const newChatRef = useRef(newChat);
+  newChatRef.current = newChat;
+  useEffect(() => {
+    const start = () => {
+      try {
+        if (!sessionStorage.getItem(NEW_CHAT_KEY)) return;
+        sessionStorage.removeItem(NEW_CHAT_KEY);
+      } catch {
+        return;
+      }
+      newChatRef.current();
+    };
+    window.addEventListener(NEW_CHAT_EVENT, start);
+    // Arriving from another page: unless a home question is waiting, start fresh once the first load has settled.
+    const timer = setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(GENIE_DRAFT_KEY)) sessionStorage.removeItem(NEW_CHAT_KEY);
+      } catch {
+        /* Nothing to do without storage. */
+      }
+      start();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(NEW_CHAT_EVENT, start);
+    };
+  }, []);
+
   const sending = phase === "sending";
   const empty = lines.length === 0 && !loading && !approval && !proposal && !cancellation;
 
@@ -599,7 +617,7 @@ export function ChatPage() {
           </button>
         </form>
       </section>
-      <ChatCart />
+      <LiveCartRail tools={tools} />
     </div>
   );
 }

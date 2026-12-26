@@ -35,7 +35,7 @@ test("the cart shows the server's lines, prices and total, and does not add anyt
   expect(items.getByText("₹100 each")).toBeTruthy();
   expect(items.getByText("₹200")).toBeTruthy();
   expect(items.getByText("₹150")).toBeTruthy();
-  const summary = within(screen.getByRole("complementary"));
+  const summary = within(screen.getByRole("complementary", { name: "Summary" }));
   expect(summary.getByText("₹355")).toBeTruthy();
   expect(summary.getByText(/Estimated delivery about 40 min/)).toBeTruthy();
   expect(summary.getByText(/Budget in force: ₹500/)).toBeTruthy();

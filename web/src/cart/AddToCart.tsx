@@ -3,6 +3,7 @@ import { signature } from "../api/cart";
 import type { HttpError } from "../api/http";
 import { useAuth } from "../auth/AuthContext";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { CartIcon } from "../components/Icons";
 import type { Dish } from "../food/types";
 import { navigate, type Route } from "../router";
 import { useCart } from "./CartContext";
@@ -12,7 +13,7 @@ import { FIX_IN_PROFILE, refusalText } from "./messages";
 const NEEDS_REPLACE = new Set(["DIFFERENT_RESTAURANT", "CART_STALE"]);
 
 /** Adds one of a dish to the signed-in visitor's cart, and says what the server answered. */
-export function AddToCart({ dish, restaurantName, route, onClose }: { dish: Dish; restaurantName: string; route: Route; onClose: () => void }) {
+export function AddToCart({ dish, restaurantName, route, onClose, variant = "full" }: { dish: Dish; restaurantName: string; route: Route; onClose: () => void; variant?: "full" | "card" }) {
   const auth = useAuth();
   const cart = useCart();
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string; code?: string | null } | null>(null);
@@ -21,7 +22,7 @@ export function AddToCart({ dish, restaurantName, route, onClose }: { dish: Dish
 
   if (auth.status !== "authenticated") {
     return (
-      <p className="modal-note">
+      <p className={variant === "card" ? "card-add-signin" : "modal-note"}>
         <a
           href="#/signin"
           onClick={(event) => {
@@ -31,7 +32,7 @@ export function AddToCart({ dish, restaurantName, route, onClose }: { dish: Dish
             navigate({ name: "signin" });
           }}
         >
-          Sign in to add this to your cart
+          {variant === "card" ? "Sign in to add" : "Sign in to add this to your cart"}
         </a>
       </p>
     );
@@ -80,16 +81,20 @@ export function AddToCart({ dish, restaurantName, route, onClose }: { dish: Dish
   }
 
   const current = cart.state.status === "ready" ? cart.state.cart : null;
+  const card = variant === "card";
   return (
-    <div className="add-to-cart">
-      {inCart !== undefined && <p className="field-hint">In your cart: {inCart}</p>}
+    <div className={card ? "add-to-cart is-card" : "add-to-cart"}>
+      {!card && inCart !== undefined && <p className="field-hint">In your cart: {inCart}</p>}
       <div className="add-row">
         <button type="button" className="button" disabled={pending} onClick={() => void add()}>
-          {pending ? "Adding…" : inCart ? "Add one more" : "Add to cart"}
+          {card && <CartIcon />}
+          {pending ? "Adding…" : card ? (inCart ? `Add to Cart (${inCart} in cart)` : "Add to Cart") : inCart ? "Add one more" : "Add to cart"}
         </button>
-        <a className="button button-quiet" href="#/cart" onClick={onClose}>
-          View cart
-        </a>
+        {!card && (
+          <a className="button button-quiet" href="#/cart" onClick={onClose}>
+            View cart
+          </a>
+        )}
       </div>
       <p role="status" className="save-status">
         {message?.kind === "ok" ? message.text : ""}

@@ -75,9 +75,9 @@ test("shows catalog values as given: names, ratings, cuisine, open state, price 
 test("top-rated dishes and the featured dish come from the returned catalog rows", async () => {
   serve(ok(FIRST));
   const { container } = render(<App />);
-  await screen.findByRole("heading", { name: "Top-rated dishes" });
+  await screen.findByRole("heading", { name: /Discover something good/ });
 
-  const names = within(screen.getByRole("region", { name: "Top-rated dishes" }))
+  const names = within(screen.getByRole("region", { name: /Discover something good/ }))
     .getAllByRole("heading", { level: 3 })
     .map((h) => h.textContent);
   expect(names.slice(0, 2).sort()).toEqual(["Dum House special", "Spice Room special"]);
@@ -235,11 +235,12 @@ test("the city and cuisine lists match the dataset", () => {
   expect([...CUISINES].sort()).toEqual(column("cuisine"));
 });
 
-test("Ask Genie is a real destination, in the header and on the phone's tab bar", () => {
+test("Genie is a real destination, from the sidebar and the phone's tab bar", () => {
   serve(ok(FIRST));
   render(<App />);
+  expect(screen.getByRole("link", { name: "New Conversation" }).getAttribute("href")).toBe("#/genie");
   const main = screen.getByRole("navigation", { name: "Main" });
-  expect(within(main).getByRole("link", { name: "Ask Genie" }).getAttribute("href")).toBe("#/genie");
+  expect(within(main).getByRole("link", { name: "Preferences" }).getAttribute("href")).toBe("#/profile");
   expect(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Genie" }).getAttribute("href")).toBe("#/genie");
 });
 

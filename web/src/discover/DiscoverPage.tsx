@@ -1,15 +1,19 @@
-import { PAGE_SIZE, type Page } from "../api/catalog";
+import { useEffect, useRef } from "react";
+import { PAGE_SIZE, type CatalogError, type Page } from "../api/catalog";
+import { Ingredients } from "../components/Brand";
 import { DishCard } from "../components/DishCard";
 import { Hero, HowItWorks } from "../components/Hero";
+import { ArrowIcon } from "../components/Icons";
 import { RestaurantCard } from "../components/RestaurantCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { LiveCartRail } from "../cart/LiveCartRail";
 import { CITIES } from "../food/cuisines";
 import { dishPhotos } from "../food/dishPhoto";
 import type { DishEntry } from "../food/types";
+import { controls } from "./controls";
 import { CategoryStrip, FilterBar } from "./Filters";
 import { NoMatches } from "./NoMatches";
 import { INITIAL, useDiscovery, type Filters } from "./useDiscovery";
-import type { CatalogError } from "../api/catalog";
 
 const POPULAR_COUNT = 8;
 
@@ -48,47 +52,113 @@ function failureText(error: CatalogError): { title: string; text: string; reset?
   }
 }
 
-/** Food discovery on the live catalog. Opening a card is wired up in the menu step. */
+/** Food discovery on the live catalog. */
 export function DiscoverPage() {
   const { filters, result, offset, pending, change, goTo, retry, reset } = useDiscovery();
   const filtered = isFiltered(filters);
   const busy = result.status === "loading" || pending;
 
-  return (
-    <div className="page">
-      <Hero />
-      <div className="discover-body">
-      <div className="discover-head">
-        <h2>
-          What are you <em>craving?</em>
-        </h2>
-        <CategoryStrip selected={filters.cuisine} onSelect={(cuisine) => change({ cuisine })} />
-      </div>
-      <FilterBar
-        filters={filters}
-        onChange={change}
-        onReset={reset}
-        active={filtered || filters.city !== INITIAL.city}
-        count={result.status === "ready" ? `${result.page.total} ${result.page.total === 1 ? "restaurant" : "restaurants"} in ${result.page.city}` : undefined}
-      />
+  // The top bar's search and city are these filters. Whichever side changes, the other follows.
+  const latest = useRef(filters);
+  latest.current = filters;
+  const synced = useRef(false);
+  useEffect(() => {
+    if (!synced.current) {
+      synced.current = true;
+      const bar = controls.get();
+      if (bar.q !== filters.q || bar.city !== filters.city) change({ q: bar.q, city: bar.city });
+      return;
+    }
+    controls.set({ q: filters.q, city: filters.city });
+  }, [filters.q, filters.city, change]);
+  useEffect(
+    () =>
+      controls.subscribe(() => {
+        const bar = controls.get();
+        if (bar.q !== latest.current.q || bar.city !== latest.current.city) change({ q: bar.q, city: bar.city });
+      }),
+    [change],
+  );
 
-      <div id="results" tabIndex={-1} aria-busy={busy}>
-        {result.status === "loading" ? (
-          <LoadingState label="Loading restaurants" count={8} />
-        ) : result.status === "error" ? (
-          (() => {
-            const { title, text, reset: needsReset } = failureText(result.error);
-            return (
-              <ErrorState title={title} action={{ label: needsReset ? "Clear filters" : "Try again", onClick: needsReset ? reset : retry }}>
-                {text}
+  const failure = result.status === "error" ? failureText(result.error) : null;
+  const dishes = result.status === "ready" ? topDishes(result.page) : [];
+  const photos = dishPhotos(dishes);
+
+  return (
+    <div className="page with-rail home">
+      <div className="home-main">
+        <Hero />
+
+        <section className="discover-dishes" aria-labelledby="dishes-title" aria-busy={busy}>
+          <div className="section-bar">
+            <h2 id="dishes-title">
+              Discover something good <span className="sparkle" aria-hidden="true">✦</span>
+            </h2>
+            <button type="button" className="see-all" onClick={() => document.getElementById("restaurants-title")?.scrollIntoView?.({ block: "start", behavior: "smooth" })}>
+              See all restaurants <ArrowIcon />
+            </button>
+          </div>
+          {result.status === "loading" ? (
+            <LoadingState label="Loading dishes" count={4} />
+          ) : dishes.length > 0 ? (
+            <>
+              <p className="section-note">Best-rated dishes from the restaurants shown below, as rated in the catalog.</p>
+              <div className="grid dish-grid">
+                {dishes.map((entry) => (
+                  <DishCard key={entry.dish.id} entry={entry} photo={photos.get(entry.dish.id)} />
+                ))}
+              </div>
+            </>
+          ) : result.status === "ready" ? (
+            <p className="section-note">No dishes to show for these filters.</p>
+          ) : null}
+        </section>
+
+        <section className="smart-banner" aria-labelledby="smart-title">
+          <div>
+            <h2 id="smart-title">Smart Filters. Better Choices.</h2>
+            <p>Filter by diet, dish price, rating and more.</p>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                const bar = document.getElementById("filters");
+                bar?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+                bar?.querySelector<HTMLElement>("select")?.focus({ preventScroll: true });
+              }}
+            >
+              Explore Filters <ArrowIcon />
+            </button>
+          </div>
+          <Ingredients />
+        </section>
+
+        <div className="discover-body">
+          <FilterBar
+            filters={filters}
+            onChange={change}
+            onReset={reset}
+            active={filtered || filters.city !== INITIAL.city}
+            count={result.status === "ready" ? `${result.page.total} ${result.page.total === 1 ? "restaurant" : "restaurants"} in ${result.page.city}` : undefined}
+          />
+          <div className="discover-head">
+            <CategoryStrip selected={filters.cuisine} onSelect={(cuisine) => change({ cuisine })} />
+          </div>
+
+          <div id="results" tabIndex={-1} aria-busy={busy}>
+            {result.status === "loading" ? (
+              <LoadingState label="Loading restaurants" count={4} />
+            ) : failure ? (
+              <ErrorState title={failure.title} action={{ label: failure.reset ? "Clear filters" : "Try again", onClick: failure.reset ? reset : retry }}>
+                {failure.text}
               </ErrorState>
-            );
-          })()
-        ) : (
-          <Results page={result.page} filtered={filtered} filters={filters} offset={offset} onPage={goTo} onChange={change} onReset={reset} />
-        )}
+            ) : result.status === "ready" ? (
+              <Results page={result.page} filtered={filtered} filters={filters} offset={offset} onPage={goTo} onChange={change} onReset={reset} />
+            ) : null}
+          </div>
+        </div>
       </div>
-      </div>
+      <LiveCartRail />
     </div>
   );
 }
@@ -100,8 +170,6 @@ function Results({ page, filtered, filters, onChange, offset, onPage, onReset }:
     return <NoMatches filters={filters} city={page.city} onApply={onChange} onReset={onReset} />;
   }
 
-  const dishes = topDishes(page);
-  const photos = dishPhotos(dishes);
   const first = offset + 1;
   const last = offset + page.listings.length;
   const go = (next: number) => {
@@ -111,20 +179,6 @@ function Results({ page, filtered, filters, onChange, offset, onPage, onReset }:
 
   return (
     <>
-      {dishes.length > 0 && (
-        <section aria-labelledby="dishes-title">
-          <h2 id="dishes-title" className="section-title">
-            Top-rated dishes
-          </h2>
-          <p className="section-note">Best-rated dishes from the restaurants shown below, as rated in the catalog.</p>
-          <div className="grid dish-grid">
-            {dishes.map((entry) => (
-              <DishCard key={entry.dish.id} entry={entry} photo={photos.get(entry.dish.id)} />
-            ))}
-          </div>
-        </section>
-      )}
-
       <section aria-labelledby="restaurants-title">
         <h2 id="restaurants-title" className="section-title">
           Restaurants in {page.city}

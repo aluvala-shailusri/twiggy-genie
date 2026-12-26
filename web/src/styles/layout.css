@@ -1,40 +1,6 @@
 /* Layout pass: editorial hero, category strip, sticky filters, app-shell chat, two-column commerce pages.
    Palette comes from tokens.css; this file only arranges things. */
 
-/* ---------- Home hero ---------- */
-.hero {
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-  gap: var(--space-5);
-  align-items: stretch;
-  padding: var(--space-3) 0 var(--space-5);
-}
-.hero-copy { align-content: center; gap: var(--space-3); }
-.hero h1 { font-size: clamp(2.6rem, 5.6vw, 4.6rem); line-height: 1.02; color: var(--ink); }
-.hero-sub { font-size: 1.1rem; }
-.trust {
-  display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: var(--space-1) 0 0; padding: var(--space-2) 0 0;
-  border-top: 1px solid var(--gold); list-style: none; font-size: 0.85rem; color: var(--muted);
-}
-.trust li::before { content: "✓ "; color: var(--amber); font-weight: 700; }
-
-.hero-visual { min-height: 34rem; place-items: stretch; }
-.arch { inset: 0 0 0 8%; background: var(--surface-2); align-items: stretch; }
-.collage {
-  position: relative; z-index: 1; display: grid; width: 100%; height: 100%; margin: 0; padding: 14% 8% 22%;
-  list-style: none; grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr 1fr; gap: 0.7rem;
-}
-.collage li { min-height: 0; }
-.collage figure { position: relative; height: 100%; margin: 0; overflow: hidden; border: 3px solid var(--surface); border-radius: 1rem; box-shadow: var(--shadow); }
-.collage .food-image, .collage .food-image img { width: 100%; height: 100%; object-fit: cover; }
-.collage figcaption {
-  position: absolute; left: 0.5rem; bottom: 0.5rem; padding: 0.15rem 0.6rem; border-radius: 999px;
-  background: rgb(255 252 246 / 0.92); color: var(--ink); font-size: 0.75rem; font-weight: 600;
-}
-.tile-dosa { grid-column: 1; grid-row: 1 / 3; }
-.hero .hero-card {
-  position: absolute; left: 0; bottom: 1.5rem; z-index: 2; width: min(78%, 19rem); margin: 0;
-}
-
 /* ---------- Category strip ---------- */
 .discover-body { display: grid; gap: var(--space-4); min-width: 0; }
 .discover-head { display: grid; gap: var(--space-2); }
@@ -56,7 +22,7 @@
 
 /* ---------- Sticky filter toolbar ---------- */
 .toolbar {
-  position: sticky; top: 4.25rem; z-index: 20; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2);
+  position: sticky; top: 4.6rem; z-index: 20; display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2);
   margin: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius);
   background: rgb(255 252 246 / 0.94); backdrop-filter: blur(10px); box-shadow: var(--shadow);
 }
@@ -90,41 +56,6 @@
 .mcp-strip ul { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
 .mcp-strip li code, .how code { padding: 0.15rem 0.55rem; border: 1px solid var(--gold); border-radius: 999px; background: var(--surface); font-size: 0.78rem; color: var(--amber); }
 .footer { padding-top: var(--space-3); }
-
-/* ---------- Genie app shell ---------- */
-.page.chat { grid-template-columns: 13.5rem minmax(0, 1fr) 19rem; gap: var(--space-3); max-width: 90rem; padding-top: var(--space-3); }
-.chat-history { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); background: var(--surface); }
-.chat-main {
-  display: flex; flex-direction: column; gap: var(--space-2); min-height: calc(100vh - 8rem);
-  padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
-}
-.chat-bar { flex-wrap: wrap; padding-bottom: var(--space-2); border-bottom: 1px solid var(--gold); }
-.chat-status { display: inline-flex; align-items: center; gap: 0.45rem; margin: 0 0 0 auto; font-size: 0.82rem; color: var(--muted); }
-.status-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--green); }
-.chat-status.is-working .status-dot { background: var(--gold); animation: pulse 1s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: 0.3; } }
-.chat-log { flex: 1; max-height: calc(100vh - 22rem); border: 0; padding: var(--space-1); background: transparent; }
-.chat-empty ul { display: none; }
-
-/* Tool steps as a vertical timeline */
-.chat-tools { display: grid; gap: 0; margin: 0 0 0 0.5rem; padding: 0 0 0 1rem; border-left: 2px solid var(--line-strong); list-style: none; }
-.chat-tools li { position: relative; display: block; padding: 0.3rem 0; border: 0; background: none; font-size: 0.85rem; color: var(--muted); }
-.chat-tools li::before {
-  content: ""; position: absolute; left: -1.5rem; top: 0.45rem; width: 0.7rem; height: 0.7rem; border-radius: 50%;
-  border: 2px solid var(--gold); background: var(--surface);
-}
-.chat-tools li[data-state="running"]::before { border-color: var(--line-strong); border-top-color: var(--orange); animation: spin 0.8s linear infinite; }
-.chat-tools li[data-state="ok"]::before { background: var(--green); border-color: var(--green); }
-.chat-tools li[data-state="failed"]::before { background: var(--red); border-color: var(--red); }
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* Approval and replace cards, centred and prominent */
-.chat-card { align-self: center; width: min(100%, 34rem); margin: var(--space-1) auto; padding: var(--space-3); border: 1px solid var(--gold); border-top: 4px solid var(--orange); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
-
-.chat-suggest { display: flex; gap: 0.5rem; margin: 0; padding: 0 0 0.2rem; overflow-x: auto; list-style: none; }
-.chat-suggest li { flex: none; }
-.chat-composer { position: sticky; bottom: 0; padding-top: var(--space-1); background: var(--surface); }
-.chat-cart { top: 4.5rem; }
 
 /* ---------- Menu ---------- */
 .menu-band { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--gold); border-radius: var(--radius); background: var(--surface-2); }
@@ -164,7 +95,7 @@ ul.menu-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 @media (min-width: 900px) {
   .auth-page { grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); gap: 0; align-items: stretch; max-width: 70rem; border: 1px solid var(--gold); border-radius: 1.5rem; overflow: hidden; padding: 0; margin-block: var(--space-4); box-shadow: var(--shadow); }
   .auth-editorial { display: grid; align-content: center; gap: var(--space-2); padding: var(--space-5); background: var(--orange); color: var(--on-orange); }
-  .auth-editorial .eyebrow { color: #e6c79a; }
+  .auth-editorial .eyebrow { color: #bfe3a8; }
   .auth-headline { margin: 0; font-family: var(--display); font-size: 2.8rem; line-height: 1.05; }
   .auth-photo { position: relative; height: 15rem; margin: var(--space-2) 0 0; overflow: hidden; border-radius: 12rem 12rem 1rem 1rem; border: 2px solid var(--gold); }
   .auth-photo .food-image, .auth-photo img { width: 100%; height: 100%; object-fit: cover; }
@@ -181,37 +112,3 @@ ul.menu-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .profile-summary dd { margin: 0; overflow-wrap: anywhere; }
 .profile-forms { display: grid; gap: var(--space-3); min-width: 0; }
 
-/* ---------- Narrow screens ---------- */
-@media (max-width: 1100px) {
-  .hero { grid-template-columns: minmax(0, 1fr); }
-  .hero-visual { min-height: 28rem; }
-  .arch { inset: 0 10%; }
-  .page.chat { grid-template-columns: 13rem minmax(0, 1fr); }
-  .toolbar .filters { flex-basis: 100%; }
-}
-@media (max-width: 720px) {
-  .hero-visual { min-height: 24rem; }
-  .arch { inset: 0 4%; }
-  .collage { padding: 12% 6% 30%; }
-  .hero .hero-card { left: 0.5rem; width: calc(100% - 1rem); }
-  .how-steps { grid-template-columns: minmax(0, 1fr); }
-  .toolbar { position: static; }
-  .toolbar .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .page.chat { grid-template-columns: minmax(0, 1fr); }
-  .chat-main { min-height: 0; }
-  .chat-log { max-height: calc(100vh - 24rem); }
-  .menu-band { flex-direction: column; align-items: flex-start; }
-  .menu-dish-media { flex-basis: 5rem; }
-}
-
-.restaurant-card .open-state { top: 0.5rem; bottom: auto; left: 0.5rem; right: auto; }
-@media (max-width: 600px) {
-  .dish-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-  .dish-card .card-body { padding: var(--space-2); }
-  .dish-card .price-row { flex-wrap: wrap; }
-}
-@media (max-width: 800px) {
-  .hero-visual { min-height: 24rem; }
-  .arch { display: grid; }
-  .hero .hero-card { margin: 0; width: calc(100% - 1rem); }
-}

@@ -495,8 +495,8 @@
 }
 
 .shimmer {
-  --surface: #efe5d2;
-  --surface-2: #f9f3e6;
+  --surface: #e4eedb;
+  --surface-2: #f3f8ee;
   display: block;
   background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;

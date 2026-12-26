@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { AppFooter } from "./components/AppFooter";
-import { AppHeader, TabBar } from "./components/Navigation";
+import { Sidebar, TabBar, Topbar } from "./components/Navigation";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { CartProvider, useCart } from "./cart/CartContext";
 import { CartPage } from "./cart/CartPage";
@@ -54,9 +54,6 @@ const PROTECTED = new Set(["profile", "cart", "safety", "checkout", "orders", "o
 function Shell() {
   const auth = useAuth();
   const cart = useCart();
-  const [notice, setNotice] = useState("");
-  /** Nothing is behind these destinations yet, and pressing one says so. */
-  const unavailable = (what: string) => setNotice(`Not available yet: ${what}.`);
   const route = useRoute();
   const home = route.name === "home";
 
@@ -89,7 +86,7 @@ function Shell() {
   }, []);
 
   return (
-    <>
+    <div className="app-shell">
       {/* A hash link would change the route, so this moves focus instead. */}
       <a
         className="skip"
@@ -101,31 +98,31 @@ function Shell() {
       >
         Skip to content
       </a>
-      <AppHeader onUnavailable={unavailable} signedIn={auth.status === "authenticated"} current={route.name} cartCount={cart.count} />
-      <Banner />
-      <main
-        id="content"
-        tabIndex={-1}
-        onClickCapture={(event) => {
-          const link = (event.target as HTMLElement).closest<HTMLElement>("[data-menu-link]");
-          if (link) opener.current = link;
-        }}
-      >
-        {opened.current && (
-          <div id="discover" hidden={!home}>
-            <DiscoverPage />
-          </div>
-        )}
-        {route.name === "menu" && <MenuPage key={route.id} id={route.id} />}
-        {(route.name === "signin" || route.name === "signup") && <AuthPage key={route.name} mode={route.name} />}
-        {PROTECTED.has(route.name) && <Protected route={route} />}
-      </main>
-      <AppFooter />
-      <p className="toast" role="status">
-        {notice}
-      </p>
-      <TabBar onUnavailable={unavailable} current={route.name} cartCount={cart.count} />
-    </>
+      <Sidebar current={route.name} />
+      <div className="app-main">
+        <Topbar signedIn={auth.status === "authenticated"} current={route.name} cartCount={cart.count} />
+        <Banner />
+        <main
+          id="content"
+          tabIndex={-1}
+          onClickCapture={(event) => {
+            const link = (event.target as HTMLElement).closest<HTMLElement>("[data-menu-link]");
+            if (link) opener.current = link;
+          }}
+        >
+          {opened.current && (
+            <div id="discover" hidden={!home}>
+              <DiscoverPage />
+            </div>
+          )}
+          {route.name === "menu" && <MenuPage key={route.id} id={route.id} />}
+          {(route.name === "signin" || route.name === "signup") && <AuthPage key={route.name} mode={route.name} />}
+          {PROTECTED.has(route.name) && <Protected route={route} />}
+        </main>
+        <AppFooter />
+      </div>
+      <TabBar current={route.name} cartCount={cart.count} />
+    </div>
   );
 }
 

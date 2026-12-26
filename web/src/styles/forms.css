@@ -235,7 +235,7 @@
   justify-content: center;
   gap: var(--space-2);
   padding: 0.7rem var(--gutter);
-  background: rgb(176 125 69 / 0.16);
+  background: rgb(27 122 71 / 0.16);
   border-bottom: 1px solid var(--line-strong);
   font-size: 0.9rem;
 }
@@ -446,7 +446,7 @@
   margin-bottom: var(--space-2);
   border: 1px solid var(--amber);
   border-radius: var(--radius);
-  background: rgb(176 125 69 / 0.12);
+  background: rgb(27 122 71 / 0.12);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
@@ -626,7 +626,7 @@
 .timeline .is-current .dot {
   background: var(--orange);
   border-color: var(--orange);
-  box-shadow: 0 0 0 4px rgb(176 125 69 / 0.4);
+  box-shadow: 0 0 0 4px rgb(27 122 71 / 0.4);
 }
 
 .timeline .is-current .step-name {
