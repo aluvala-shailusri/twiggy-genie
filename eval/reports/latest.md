@@ -102,3 +102,31 @@ Tool calls count the calls the model made that reached the shop; an identical re
 - Whether a request can be filled is decided from the dataset files, not by the agent. An impossible request passes only with an honest no-match, a question or compliant alternatives, and fails if the agent offers anything that breaks a limit.
 - A feasible request fails if the agent offers nothing, and `confirm_before_order` requires an approval card unless the catalog cannot fill the request.
 - Errors and malformed intents are listed and never counted as successes.
+
+---
+
+## Production smoke tests (27 Dec 2026, after the final deploy)
+
+These check the deployed application over an HTTP client with a synthetic evaluation account (diet veg, peanut allergy, city Hyderabad, budget ₹600). They test
+deployed behaviour, **not model quality**. Two simulated orders were placed and cancelled during the run; no real data was changed.
+
+| Check | Result |
+|---|---|
+| `POST /api/eval/token` | 200, token returned (not recorded here) |
+| MCP `initialize`, `notifications/initialized` | 200, 202 |
+| `tools/list` | exactly 8 tools: add_to_cart, cancel_order, get_menu, place_order, preview_order, search_restaurants, track_order, view_cart |
+| `search_restaurants` (veg dum biryani, ≤ ₹300, Hyderabad) | 3 restaurants, e.g. Tiffin Express 76 / Veg Dum Biryani (Special) ₹286 |
+| `get_menu` | 25 dishes |
+| Non-veg `add_to_cart` for a veg profile | refused: `DIET_BLOCKED` |
+| `add_to_cart`, `view_cart` | ₹286, budget shown ₹600 |
+| `preview_order` | total ₹286, ETA 30 min, no extra confirmation |
+| `place_order` with a made-up confirmation | rejected (`NOT_FOUND`) |
+| `place_order` with the real confirmation | order `PLACED`, order ID returned |
+| Replaying the same confirmation | refused (`CONFIRMATION_USED`), same order ID |
+| `track_order` / `cancel_order` | `PLACED` → `CANCELLED` |
+| Cart after placement | empty |
+| Cookie auth | signup 201 (`HttpOnly; Secure; SameSite=Lax`), `/me` 200, no cookie 401, logout 204, `/me` 401 |
+| `GET /api/public/restaurants?city=Bengaluru&limit=12&offset=0` | 200; an unknown parameter → 400 |
+| Horizontal overflow at 320, 390, 768 and 1280 px (home, a menu, cart, orders, profile, safety, Genie, sign-in; signed in) | none |
+
+Not done: a live Genie chat turn, the ₹2,000 boundary and prompt injection against production, and a live Gemini evaluation.

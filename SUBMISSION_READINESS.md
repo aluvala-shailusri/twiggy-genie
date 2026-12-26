@@ -32,6 +32,10 @@ dish detail shows the same photo as its card; checkout states "no fees or taxes 
 
 Not changed (already correct): all four diets (veg, jain, eggetarian, nonveg) are offered in the profile and enforced identically in search, menu, cart and placement.
 
+## Test results at the final commit
+Backend and agent: 541/541 (`npm run test`) · Frontend: 306/306 (`npm run test:web`) · `npm run typecheck` clean · `npm run build` succeeds ·
+`npm run eval` scripted 40/40. Live production smoke tests: `eval/reports/latest.md`. Mobile overflow checked live at 320, 390, 768 and 1280 px (the other widths were not re-checked after the final CSS change).
+
 ## Environment-variable audit (names and status only)
 
 | Name | Required | Read in | Configured? |
