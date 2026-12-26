@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { CITIES } from "../food/cuisines";
 import { dishPhotos } from "../food/dishPhoto";
 import type { DishEntry } from "../food/types";
-import { FilterBar } from "./Filters";
+import { CategoryStrip, FilterBar } from "./Filters";
 import { NoMatches } from "./NoMatches";
 import { INITIAL, useDiscovery, type Filters } from "./useDiscovery";
 import type { CatalogError } from "../api/catalog";
@@ -57,7 +57,20 @@ export function DiscoverPage() {
   return (
     <div className="page">
       <Hero />
-      <FilterBar filters={filters} onChange={change} onReset={reset} active={filtered || filters.city !== INITIAL.city} />
+      <div className="discover-body">
+      <div className="discover-head">
+        <h2>
+          What are you <em>craving?</em>
+        </h2>
+        <CategoryStrip selected={filters.cuisine} onSelect={(cuisine) => change({ cuisine })} />
+      </div>
+      <FilterBar
+        filters={filters}
+        onChange={change}
+        onReset={reset}
+        active={filtered || filters.city !== INITIAL.city}
+        count={result.status === "ready" ? `${result.page.total} ${result.page.total === 1 ? "restaurant" : "restaurants"} in ${result.page.city}` : undefined}
+      />
 
       <div id="results" tabIndex={-1} aria-busy={busy}>
         {result.status === "loading" ? (
@@ -74,6 +87,7 @@ export function DiscoverPage() {
         ) : (
           <Results page={result.page} filtered={filtered} filters={filters} offset={offset} onPage={goTo} onChange={change} onReset={reset} />
         )}
+      </div>
       </div>
     </div>
   );

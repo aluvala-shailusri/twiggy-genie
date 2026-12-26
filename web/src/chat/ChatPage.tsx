@@ -461,6 +461,10 @@ export function ChatPage() {
             Conversations
           </button>
           <h1>Ask Genie</h1>
+          <p className={`chat-status${sending ? " is-working" : ""}`} role="status">
+            <span className="status-dot" aria-hidden="true" />
+            {failed ? "This conversation couldn’t be opened" : loading ? "Loading your chat…" : sending ? "Genie is working…" : "Ready. Genie asks before it changes anything."}
+          </p>
         </div>
 
         <div className="chat-log" role="log" aria-live="polite" aria-label="Messages" aria-busy={sending || loading}>
@@ -469,15 +473,6 @@ export function ChatPage() {
             <div className="chat-empty">
               <h2>What are you hungry for?</h2>
               <p>Genie can find dishes, fill your cart and place orders, always asking you before it changes anything.</p>
-              <ul>
-                {EXAMPLES.map((example) => (
-                  <li key={example}>
-                    <button type="button" className="button button-quiet small" disabled={sending || loading || failed} onClick={() => void send(example)}>
-                      {example}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
           {lines.map((l) => (
@@ -576,6 +571,15 @@ export function ChatPage() {
           </p>
         )}
 
+        <ul className="chat-suggest" aria-label="Suggestions">
+          {EXAMPLES.map((example) => (
+            <li key={example}>
+              <button type="button" className="chip" disabled={sending || loading || failed} onClick={() => void send(example)}>
+                {example}
+              </button>
+            </li>
+          ))}
+        </ul>
         <form className="chat-composer" onSubmit={(e: FormEvent) => (e.preventDefault(), void send(draft))}>
           <label htmlFor="chat-input" className="visually-hidden">
             Message Genie

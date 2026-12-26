@@ -66,8 +66,8 @@ test("a restaurant card opens its menu from the public API, with the header fact
   expect(cards[0]!.textContent).toContain("Contains dairy, tree nut");
 });
 
-test("menu dishes carry no photograph and nothing can be added to a cart", async () => {
-  serve([ok(menu([dish("D1", "Idli")]))]);
+test("menu dishes without a confident photo match show a placeholder and nothing can be added from the list", async () => {
+  serve([ok(menu([dish("D1", "Chef Special")]))]);
   open("#/restaurants/R001");
   const { container } = render(<App />);
   await screen.findByRole("heading", { level: 1, name: "Spice Room" });

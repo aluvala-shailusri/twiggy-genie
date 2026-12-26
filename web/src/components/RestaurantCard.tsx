@@ -31,9 +31,12 @@ export function RestaurantCard({ listing, filtered }: { listing: Listing; filter
           </span>
           {restaurant.openHours && <span>{restaurant.openHours.replace("-", "–")}</span>}
         </p>
-        <p className="allergens">
-          {matchingDishCount} {filtered ? "matching " : ""}
-          {matchingDishCount === 1 ? "dish" : "dishes"}
+        <p className="price-row">
+          <span className="allergens">
+            {matchingDishCount} {filtered ? "matching " : ""}
+            {matchingDishCount === 1 ? "dish" : "dishes"}
+          </span>
+          <span className="card-action" aria-hidden="true">View menu →</span>
         </p>
       </div>
     </article>

@@ -32,7 +32,10 @@ export function DishCard({ entry: { dish, restaurant }, photo }: { entry: DishEn
           {dish.spiceLevel > 0 && <span>Spice {dish.spiceLevel}/5</span>}
         </p>
         <p className="allergens">{allergenText(dish.allergens)}</p>
-        <p className="price">₹{dish.price}</p>
+        <p className="price-row">
+          <span className="price">₹{dish.price}</span>
+          <span className="card-action" aria-hidden="true">View menu →</span>
+        </p>
       </div>
     </article>
   );

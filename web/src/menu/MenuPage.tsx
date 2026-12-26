@@ -5,6 +5,8 @@ import { AddToCart } from "../cart/AddToCart";
 import { DishModal } from "../components/DishModal";
 import { MenuDishCard } from "../components/MenuDishCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { dishPhotos, initials } from "../food/dishPhoto";
+import type { PhotoId } from "../food/photos";
 import type { Dish, Restaurant } from "../food/types";
 
 type Result = { status: "loading" } | { status: "ready"; menu: Menu } | { status: "error"; error: CatalogError };
@@ -39,7 +41,9 @@ function failureText(error: CatalogError): { title: string; text: string; retry:
 
 function Header({ restaurant }: { restaurant: Restaurant }) {
   return (
-    <header className="menu-head">
+    <header className="menu-head menu-band">
+      <span className="monogram" aria-hidden="true">{initials(restaurant.name)}</span>
+      <div className="menu-band-text">
       <p className="kicker">{restaurant.cuisine}</p>
       <h1 id="menu-title" tabIndex={-1}>
         {restaurant.name}
@@ -61,6 +65,7 @@ function Header({ restaurant }: { restaurant: Restaurant }) {
           {"₹".repeat(restaurant.priceBand)}
         </span>
       </p>
+      </div>
     </header>
   );
 }
@@ -103,6 +108,8 @@ export function MenuPage({ id }: { id: string }) {
     }
   }, [restaurantId]);
 
+  const photos = result.status === "ready" ? dishPhotos(result.menu.dishes.map((dish) => ({ dish, restaurant: result.menu.restaurant }))) : new Map<string, PhotoId>();
+
   const go = (next: number) => {
     setOffset(Math.max(0, next));
     top.current?.scrollIntoView?.({ block: "start" });
@@ -140,6 +147,8 @@ export function MenuPage({ id }: { id: string }) {
                 <li key={dish.id}>
                   <MenuDishCard
                     dish={dish}
+                    photo={photos.get(dish.id)}
+                    cuisine={result.menu.restaurant.cuisine}
                     onOpen={(button) => {
                       opener.current = button;
                       setOpen(dish);

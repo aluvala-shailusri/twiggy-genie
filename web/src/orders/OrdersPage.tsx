@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { listOrders, type Order } from "../api/orders";
+import { listOrders, STATUSES, type Order } from "../api/orders";
 import { HttpError } from "../api/http";
 import { useAuth } from "../auth/AuthContext";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { orderHref } from "../router";
-import { StatusBadge, when } from "./status";
+import { StatusBadge, STATUS_LABEL, when } from "./status";
+
+const STEP_SHORT = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Arrived" } as const;
 
 type Load = { status: "loading" } | { status: "ready"; orders: Order[] } | { status: "error"; error: HttpError };
 
@@ -73,6 +75,19 @@ export function OrdersPage() {
                   <span>₹{order.total}</span>
                 </p>
                 <p className="allergens">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+                {order.status !== "CANCELLED" && (() => {
+                  const at = STATUSES.indexOf(order.status as (typeof STATUSES)[number]);
+                  return (
+                  <ol className="progress" aria-label={`Progress: ${STATUS_LABEL[order.status]}`}>
+                    {STATUSES.map((step, index) => (
+                      <li key={step} className={index < at ? "is-done" : index === at ? "is-current" : "is-todo"}>
+                        <span className="dot" aria-hidden="true" />
+                        <span className="step-label">{STEP_SHORT[step]}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  );
+                })()}
               </li>
             ))}
           </ul>

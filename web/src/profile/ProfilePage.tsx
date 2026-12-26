@@ -3,6 +3,7 @@ import { AccountError, canonicalCity, getProfile, saveProfile, type Profile, typ
 import { useAuth } from "../auth/AuthContext";
 import { Choice, ChoiceGroup, SelectField, TextArea, TextField } from "../components/FormFields";
 import { ErrorState, LoadingState } from "../components/States";
+import { initials } from "../food/dishPhoto";
 import { ALLERGEN_OPTIONS, CITIES, DIET_OPTIONS } from "../food/cuisines";
 import { navigate } from "../router";
 
@@ -253,9 +254,40 @@ export function ProfilePage() {
           {load.error.kind === "rate_limited" ? "Wait a moment, then try again." : "Check your connection and try again."}
         </ErrorState>
       ) : (
-        <div className="profile-grid">
-          <DetailsForm profile={load.profile} onSaved={(profile) => setLoad({ status: "ready", profile })} onLost={auth.sessionLost} />
-          <FoodForm profile={load.profile} onSaved={(profile) => setLoad({ status: "ready", profile })} onLost={auth.sessionLost} />
+        <div className="profile-layout">
+          <aside className="profile-summary" aria-label="At a glance">
+            <span className="monogram" aria-hidden="true">{initials(load.profile.fullName || auth.account?.email || "")}</span>
+            <dl>
+              <div>
+                <dt>Name</dt>
+                <dd>{load.profile.fullName || "Not set"}</dd>
+              </div>
+              <div>
+                <dt>City</dt>
+                <dd>{load.profile.city || "Not set"}</dd>
+              </div>
+              <div>
+                <dt>Diet</dt>
+                <dd>{DIET_OPTIONS.find((o) => o.value === load.profile.diet)?.label ?? "Not set"}</dd>
+              </div>
+              <div>
+                <dt>Avoiding</dt>
+                <dd>{load.profile.allergens.length ? load.profile.allergens.map((a) => a.replaceAll("_", " ")).join(", ") : "Nothing listed"}</dd>
+              </div>
+              <div>
+                <dt>Default budget</dt>
+                <dd>{load.profile.defaultBudget === null ? "Not set" : `₹${load.profile.defaultBudget}`}</dd>
+              </div>
+              <div>
+                <dt>Delivery address</dt>
+                <dd>{load.profile.address || "Not set"}</dd>
+              </div>
+            </dl>
+          </aside>
+          <div className="profile-forms">
+            <DetailsForm profile={load.profile} onSaved={(profile) => setLoad({ status: "ready", profile })} onLost={auth.sessionLost} />
+            <FoodForm profile={load.profile} onSaved={(profile) => setLoad({ status: "ready", profile })} onLost={auth.sessionLost} />
+          </div>
         </div>
       )}
     </div>

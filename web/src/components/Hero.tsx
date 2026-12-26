@@ -1,7 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useCart } from "../cart/CartContext";
 import { navigate } from "../router";
+import type { PhotoId } from "../food/photos";
+import { FoodImage } from "./FoodImage";
 import { SparkIcon } from "./Icons";
+
+const COLLAGE: [PhotoId, string][] = [
+  ["dosa", "Dosa"],
+  ["paneer-tikka", "Paneer tikka"],
+  ["gulab-jamun", "Gulab jamun"],
+];
+
+const TOOL_NAMES = ["search_restaurants", "get_menu", "view_cart", "add_to_cart", "preview_order", "place_order", "track_order", "cancel_order"];
 
 /** Read once by the Genie page, which puts it in the message box. Nothing is sent from here. */
 export const GENIE_DRAFT_KEY = "twiggy-genie-draft";
@@ -58,11 +68,16 @@ export function Hero() {
             </li>
           ))}
         </ul>
+        <ul className="trust" aria-label="What Genie guarantees">
+          <li>8 MCP tools</li>
+          <li>Allergen and budget guardrails</li>
+          <li>Confirmation before every order</li>
+        </ul>
       </div>
 
       <div className="hero-visual">
-        <div className="arch" aria-hidden="true">
-          <svg className="arch-pattern" focusable="false">
+        <div className="arch">
+          <svg className="arch-pattern" aria-hidden="true" focusable="false">
             <defs>
               <pattern id="arch-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
                 <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#b07d45" strokeWidth="1" opacity="0.4" />
@@ -70,6 +85,17 @@ export function Hero() {
             </defs>
             <rect width="100%" height="100%" fill="url(#arch-diamonds)" />
           </svg>
+          {/* Pictures of the dishes they are named after, nothing more: each is labelled with its own dish. */}
+          <ul className="collage" aria-label="Dishes">
+            {COLLAGE.map(([photo, name]) => (
+              <li key={photo} className={`tile tile-${photo}`}>
+                <figure>
+                  <FoodImage photo={photo} sizes="(min-width: 900px) 18rem, 40vw" />
+                  <figcaption>{name}</figcaption>
+                </figure>
+              </li>
+            ))}
+          </ul>
         </div>
         {cart.state.status === "ready" && cart.state.cart.items.length > 0 ? (
           <aside className="hero-card" aria-label="Your cart">
@@ -119,9 +145,35 @@ export function HowItWorks() {
       <h2 id="how-title" className="section-title">
         How it works
       </h2>
-      <p className="section-note">
-        Genie and external AI assistants order through the same 8 MCP tools at <code>/mcp</code>, so every route follows the same safety checks.
-      </p>
+      <ol className="how-steps">
+        <li>
+          <span className="step-no" aria-hidden="true">1</span>
+          <h3>Ask</h3>
+          <p>Say what you want, in your own words.</p>
+        </li>
+        <li>
+          <span className="step-no" aria-hidden="true">2</span>
+          <h3>Review</h3>
+          <p>Genie searches real menus and shows each step. Your food settings and budget are always applied.</p>
+        </li>
+        <li>
+          <span className="step-no" aria-hidden="true">3</span>
+          <h3>Confirm</h3>
+          <p>Nothing is ordered until you press the button on the approval card.</p>
+        </li>
+      </ol>
+      <div className="mcp-strip">
+        <p>
+          Same 8 tools at <code>/mcp</code> for any AI assistant.
+        </p>
+        <ul aria-label="The 8 MCP tools">
+          {TOOL_NAMES.map((name) => (
+            <li key={name}>
+              <code>{name}</code>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
