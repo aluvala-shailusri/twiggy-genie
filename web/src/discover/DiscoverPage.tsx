@@ -1,0 +1,142 @@
+import { PAGE_SIZE, type Page } from "../api/catalog";
+import { DishCard } from "../components/DishCard";
+import { Hero, HowItWorks } from "../components/Hero";
+import { RestaurantCard } from "../components/RestaurantCard";
+import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { CITIES } from "../food/cuisines";
+import { dishPhotos } from "../food/dishPhoto";
+import type { DishEntry } from "../food/types";
+import { FilterBar } from "./Filters";
+import { INITIAL, useDiscovery, type Filters } from "./useDiscovery";
+import type { CatalogError } from "../api/catalog";
+
+const POPULAR_COUNT = 8;
+
+const isFiltered = (filters: Filters) =>
+  Boolean(filters.q.trim() || filters.cuisine || filters.diet || filters.maxDishPrice || filters.minRating);
+
+/** The best-rated dishes among the restaurants on this page. It is the catalog's rating, not a ranking made here. */
+function topDishes(page: Page): DishEntry[] {
+  const seen = new Set<string>();
+  return page.listings
+    .flatMap(({ restaurant, dishes }) => dishes.map((dish) => ({ dish, restaurant })))
+    .filter(({ dish }) => !seen.has(dish.id) && seen.add(dish.id))
+    .sort((a, b) => b.dish.rating - a.dish.rating)
+    .slice(0, POPULAR_COUNT);
+}
+
+function failureText(error: CatalogError): { title: string; text: string; reset?: boolean } {
+  switch (error.kind) {
+    case "rate_limited":
+      return {
+        title: "Too many requests",
+        text: error.retryAfterSeconds
+          ? `Please wait about ${error.retryAfterSeconds} seconds, then try again.`
+          : "Please wait a moment, then try again.",
+      };
+    case "invalid":
+      return { title: "That search can’t be used", text: "One of the filters isn’t valid. Clear the filters and try again.", reset: true };
+    case "unknown_city":
+      return { title: "We don’t serve that city", text: `Pick one of: ${CITIES.join(", ")}.`, reset: true };
+    case "network":
+      return { title: "We couldn’t reach the server", text: "Check your connection and try again." };
+    case "bad_response":
+      return { title: "The answer wasn’t in the form we expected", text: "Nothing was shown. Try again in a moment." };
+    default:
+      return { title: "Something went wrong on our side", text: "Try again in a moment." };
+  }
+}
+
+/** Food discovery on the live catalog. Opening a card is wired up in the menu step. */
+export function DiscoverPage() {
+  const { filters, result, offset, pending, change, goTo, retry, reset } = useDiscovery();
+  const filtered = isFiltered(filters);
+  const busy = result.status === "loading" || pending;
+
+  return (
+    <div className="page">
+      <Hero />
+      <FilterBar filters={filters} onChange={change} onReset={reset} active={filtered || filters.city !== INITIAL.city} />
+
+      <div id="results" tabIndex={-1} aria-busy={busy}>
+        {result.status === "loading" ? (
+          <LoadingState label="Loading restaurants" count={8} />
+        ) : result.status === "error" ? (
+          (() => {
+            const { title, text, reset: needsReset } = failureText(result.error);
+            return (
+              <ErrorState title={title} action={{ label: needsReset ? "Clear filters" : "Try again", onClick: needsReset ? reset : retry }}>
+                {text}
+              </ErrorState>
+            );
+          })()
+        ) : (
+          <Results page={result.page} filtered={filtered} offset={offset} onPage={goTo} onReset={reset} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+type ResultsProps = { page: Page; filtered: boolean; offset: number; onPage: (offset: number) => void; onReset: () => void };
+
+function Results({ page, filtered, offset, onPage, onReset }: ResultsProps) {
+  if (page.total === 0 || page.listings.length === 0) {
+    return (
+      <EmptyState title="Nothing matches" action={{ label: "Clear filters", onClick: onReset }}>
+        No restaurants in {page.city} fit these filters. Try another word, cuisine or diet.
+      </EmptyState>
+    );
+  }
+
+  const dishes = topDishes(page);
+  const photos = dishPhotos(dishes);
+  const first = offset + 1;
+  const last = offset + page.listings.length;
+  const go = (next: number) => {
+    onPage(next);
+    document.getElementById("results")?.scrollIntoView?.({ block: "start" });
+  };
+
+  return (
+    <>
+      {dishes.length > 0 && (
+        <section aria-labelledby="dishes-title">
+          <h2 id="dishes-title" className="section-title">
+            Top-rated dishes
+          </h2>
+          <p className="section-note">Best-rated dishes from the restaurants shown below, as rated in the catalog.</p>
+          <div className="grid dish-grid">
+            {dishes.map((entry) => (
+              <DishCard key={entry.dish.id} entry={entry} photo={photos.get(entry.dish.id)} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="restaurants-title">
+        <h2 id="restaurants-title" className="section-title">
+          Restaurants in {page.city}
+        </h2>
+        <p className="section-note" role="status">
+          Showing {first}–{last} of {page.total}
+        </p>
+        <div className="grid restaurant-grid">
+          {page.listings.map((listing) => (
+            <RestaurantCard key={listing.restaurant.id} listing={listing} filtered={filtered} />
+          ))}
+        </div>
+        <nav className="pager" aria-label="Pages">
+          <button type="button" className="button button-quiet" disabled={offset === 0} onClick={() => go(offset - PAGE_SIZE)}>
+            Previous
+          </button>
+          <button type="button" className="button" disabled={page.nextOffset === null} onClick={() => go(page.nextOffset ?? offset)}>
+            Next
+          </button>
+        </nav>
+      </section>
+
+      <HowItWorks />
+    </>
+  );
+}

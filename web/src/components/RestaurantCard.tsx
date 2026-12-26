@@ -1,0 +1,41 @@
+import type { Listing } from "../api/catalog";
+import { Rating } from "./Badges";
+import { menuHref } from "../router";
+import { FoodImage } from "./FoodImage";
+
+/** `data-restaurant-id` is how the menu step will find the restaurant to open. */
+export function RestaurantCard({ listing, filtered }: { listing: Listing; filtered: boolean }) {
+  const { restaurant, matchingDishCount } = listing;
+  return (
+    <article className="card restaurant-card" data-restaurant-id={restaurant.id}>
+      <div className="card-media">
+        <FoodImage label={restaurant.name} caption={restaurant.cuisine} decorative sizes="(min-width: 1100px) 410px, (min-width: 600px) 45vw, 92vw" />
+        <span className={`open-state ${restaurant.isOpen ? "is-open" : "is-closed"}`}>
+          {restaurant.isOpen ? "Open now" : "Closed"}
+        </span>
+      </div>
+      <div className="card-body">
+        <div className="card-title">
+          <h3>
+            <a className="card-link" href={menuHref(restaurant.id)} data-menu-link={restaurant.id} aria-label={`${restaurant.name}, view menu`}>
+              {restaurant.name}
+            </a>
+          </h3>
+          <Rating value={restaurant.rating} />
+        </div>
+        <p className="meta">
+          <span>{restaurant.cuisine}</span>
+          <span>
+            <span className="visually-hidden">Price band </span>
+            {"₹".repeat(restaurant.priceBand)}
+          </span>
+          {restaurant.openHours && <span>{restaurant.openHours.replace("-", "–")}</span>}
+        </p>
+        <p className="allergens">
+          {matchingDishCount} {filtered ? "matching " : ""}
+          {matchingDishCount === 1 ? "dish" : "dishes"}
+        </p>
+      </div>
+    </article>
+  );
+}

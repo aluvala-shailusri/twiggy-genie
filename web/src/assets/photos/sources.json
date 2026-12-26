@@ -1,0 +1,196 @@
+{
+  "retrieved": "2026-12-25",
+  "from": "Wikimedia Commons",
+  "changes": "Resized by the Wikimedia thumbnail service; cropped on screen with CSS.",
+  "photos": [
+    {
+      "slug": "paneer-tikka",
+      "title": "Paneer Tikka (2172840954).jpg",
+      "author": "Jamie from Toronto, ON",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Paneer_Tikka_(2172840954).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "paneer-tikka-500.jpg",
+          "bytes": 53959,
+          "sha256": "7b272a1db0a7f2e8b89d94f3e38aed26ad0474632f6a04887303e583c8564a41"
+        },
+        "1280": {
+          "file": "paneer-tikka-1280.jpg",
+          "bytes": 319306,
+          "sha256": "3cc8f92dd21c8ddc22925265ce232d07af0ab304265519f350d44f4d6ed3e73d"
+        }
+      }
+    },
+    {
+      "slug": "curry-naan",
+      "title": "Food Indian butter chicken (52843424475).jpg",
+      "author": "Jan Helebrant",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Food_Indian_butter_chicken_(52843424475).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "curry-naan-500.jpg",
+          "bytes": 79161,
+          "sha256": "da98148f406e2b72b321cfc0fec226f09f13a02b2076784c22dd7c3c6f92e15d"
+        },
+        "1280": {
+          "file": "curry-naan-1280.jpg",
+          "bytes": 457042,
+          "sha256": "9cdb384553aa8969a434293b38b28c19cd69c62595dc3ea67aa1f205ea802531"
+        }
+      }
+    },
+    {
+      "slug": "noodles",
+      "title": "King prawns chow mein with spicy sauce - Stir Fry by CK 2025-08-26.jpg",
+      "author": "Andy Li",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:King_prawns_chow_mein_with_spicy_sauce_-_Stir_Fry_by_CK_2025-08-26.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "noodles-500.jpg",
+          "bytes": 56235,
+          "sha256": "fd0645e2a9e44df892dcb26cff19af92589e7d151b8e685576c38e375164444c"
+        },
+        "1280": {
+          "file": "noodles-1280.jpg",
+          "bytes": 284725,
+          "sha256": "ddbb7a439add7d2bcf3b1f9d346a1d0e051faa2ca9c2b1d1eef0c30ba511f8b5"
+        }
+      }
+    },
+    {
+      "slug": "pav-bhaji",
+      "title": "Pau Bhaji - Bengal Bertie's 2025-12-15.jpg",
+      "author": "Andy Li",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Pau_Bhaji_-_Bengal_Bertie%27s_2025-12-15.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "pav-bhaji-500.jpg",
+          "bytes": 48607,
+          "sha256": "c24f45316620500ffbf226c135e3cf1d76cf6f59583a0c0a57616ceb762bf5fb"
+        },
+        "1280": {
+          "file": "pav-bhaji-1280.jpg",
+          "bytes": 214406,
+          "sha256": "fce3d3ae64716b3d94b58ad29e861cd2ad6e2b498308de77c8cff64cb550f1c2"
+        }
+      }
+    },
+    {
+      "slug": "biryani-egg",
+      "title": "Chicken Biryani with Boiled Egg.jpg",
+      "author": "Dr. Chinchu C.",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chicken_Biryani_with_Boiled_Egg.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "biryani-egg-500.jpg",
+          "bytes": 73148,
+          "sha256": "96226fb7070cb42fe17f762fad5a4d513f2ab4040786cde9f1fe7a0b6d910491"
+        },
+        "1280": {
+          "file": "biryani-egg-1280.jpg",
+          "bytes": 304410,
+          "sha256": "32f44c898335dbe6d1c4c0d4b4ef17cdf1ceaf953262d0924f50e4889787ce60"
+        }
+      }
+    },
+    {
+      "slug": "dosa",
+      "title": "Kambu Dosa.jpg",
+      "author": "Jayaprakash smm",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Kambu_Dosa.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "dosa-500.jpg",
+          "bytes": 43245,
+          "sha256": "2d7f0fcdd207ea311488443a974ea95ec5d82b5b0f51415d78c3466e189940e1"
+        },
+        "1280": {
+          "file": "dosa-1280.jpg",
+          "bytes": 174630,
+          "sha256": "8ab53d9a11b47d0d9e21eff6feaa40548ff277b0af0e3032283801b0525ba782"
+        }
+      }
+    },
+    {
+      "slug": "biryani-platter",
+      "title": "Hyderabadi Dum Ki Biryani.JPG",
+      "author": "Miansari66",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Hyderabadi_Dum_Ki_Biryani.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "biryani-platter-500.jpg",
+          "bytes": 88375,
+          "sha256": "6208addd608dc2461f1e469bf4bf8730ce66dc2ca7bcfa3cb95feb8267d04948"
+        },
+        "1280": {
+          "file": "biryani-platter-1280.jpg",
+          "bytes": 468901,
+          "sha256": "2a6dfe87c2bf01eee16899958a198d064a8726f3964b1161d90da5878586eceb"
+        }
+      }
+    },
+    {
+      "slug": "idli-sambar",
+      "title": "Idli with Sambar and cocnut chutney (1862290246).jpg",
+      "author": "Upendra Kanda",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Idli_with_Sambar_and_cocnut_chutney_(1862290246).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "idli-sambar-500.jpg",
+          "bytes": 28312,
+          "sha256": "35f6fde4adb278cfbf8bf3ed7bab9194718a2bff04d7d81d08b5bf8a3cc6ac38"
+        },
+        "1280": {
+          "file": "idli-sambar-1280.jpg",
+          "bytes": 114809,
+          "sha256": "978f67d019b86466f11d2812c901bf70b967f066f5a20df7b66522f785094148"
+        }
+      }
+    },
+    {
+      "slug": "gulab-jamun",
+      "title": "Bowl of Gulab Jamuns.jpg",
+      "author": "Upendra Kanda",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Bowl_of_Gulab_Jamuns.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "gulab-jamun-500.jpg",
+          "bytes": 53118,
+          "sha256": "ceda9a2741e30129b948b00b105b2acb081e6050002583e977364321b9e83d8e"
+        },
+        "1280": {
+          "file": "gulab-jamun-1280.jpg",
+          "bytes": 299298,
+          "sha256": "f9dbd9cd4da4abc93387474a95fc7e3cb0318027e7088fedee8392ee657477f0"
+        }
+      }
+    }
+  ]
+}
