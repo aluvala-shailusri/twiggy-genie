@@ -6,14 +6,18 @@ import { SparkIcon } from "./Icons";
 /** Read once by the Genie page, which puts it in the message box. Nothing is sent from here. */
 export const GENIE_DRAFT_KEY = "twiggy-genie-draft";
 
-const CHIPS = ["Under ₹300", "Pure veg", "No peanuts"];
+/** What each chip asks when pressed on its own. */
+const CHIPS: [label: string, question: string][] = [
+  ["Under ₹300", "Show me dishes under ₹300"],
+  ["Pure veg", "Show me pure vegetarian dishes"],
+  ["No peanuts", "Show me dishes without peanuts"],
+];
 
 export function Hero() {
   const [text, setText] = useState("");
   const cart = useCart();
-  const ask = (event: FormEvent) => {
-    event.preventDefault();
-    const query = text.trim();
+  /** The question is sent once by the Genie page. Any order still goes through its confirmation. */
+  const open = (query: string) => {
     try {
       if (query) sessionStorage.setItem(GENIE_DRAFT_KEY, query);
     } catch {
@@ -21,7 +25,11 @@ export function Hero() {
     }
     navigate({ name: "genie" });
   };
-  const add = (chip: string) => setText((t) => (t.includes(chip) ? t : `${t.trim()} ${chip}`.trim()));
+  const ask = (event: FormEvent) => {
+    event.preventDefault();
+    open(text.trim());
+  };
+  const chip = (label: string, question: string) => open(text.trim() ? `${text.trim()} ${label}` : question);
 
   return (
     <section className="hero" aria-labelledby="hero-title">
@@ -38,11 +46,11 @@ export function Hero() {
             <SparkIcon /> Ask Genie
           </button>
         </form>
-        <ul className="hero-chips" aria-label="Add to your question">
-          {CHIPS.map((chip) => (
-            <li key={chip}>
-              <button type="button" className="chip" onClick={() => add(chip)}>
-                {chip}
+        <ul className="hero-chips" aria-label="Ask Genie with a filter">
+          {CHIPS.map(([label, question]) => (
+            <li key={label}>
+              <button type="button" className="chip" onClick={() => chip(label, question)}>
+                {label}
               </button>
             </li>
           ))}
@@ -51,10 +59,13 @@ export function Hero() {
 
       <div className="hero-visual">
         <div className="arch" aria-hidden="true">
-          <svg viewBox="0 0 120 120" focusable="false">
-            <circle cx="60" cy="60" r="38" fill="none" stroke="#c6a15b" strokeWidth="1.2" />
-            <circle cx="60" cy="60" r="28" fill="none" stroke="#c6a15b" strokeWidth="0.8" opacity="0.6" />
-            <path d="M60 28 92 60 60 92 28 60Z" fill="none" stroke="#c6a15b" strokeWidth="1" />
+          <svg className="arch-pattern" focusable="false">
+            <defs>
+              <pattern id="arch-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
+                <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#c6a15b" strokeWidth="1" opacity="0.4" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#arch-diamonds)" />
           </svg>
         </div>
         {cart.state.status === "ready" && cart.state.cart.items.length > 0 ? (

@@ -2,7 +2,8 @@
 
 Food-ordering platform with an MCP server and an AI ordering assistant, built for India AI Open Round 2.
 
-**Status:** M1 (auth, profiles, tokens) and M2 (dataset import, search, menus, cart, orders) are implemented. MCP tools and the assistant are not. Not deployed or production-ready.
+**Status:** M1 (auth, profiles, tokens), M2 (dataset import, search, menus, cart, orders), M3 (eight MCP tools) and the
+backend of the M4 [chat assistant](#chat-assistant) are implemented. There is no chat UI yet. Not deployed or production-ready.
 Design: [TWIGGY_ARCHITECTURE_V2.md](TWIGGY_ARCHITECTURE_V2.md).
 
 ## Local setup
@@ -24,8 +25,12 @@ npm start              # http://localhost:3000
 | `PORT` | no | Default 3000 |
 | `NODE_ENV` | when deployed | `production` marks the session cookie Secure |
 | `TRUST_PROXY` | when deployed | Non-negative integer proxy hop count. Use 0 for direct access. Only trust a fixed proxy chain that overwrites or appends the actual client address and prevents shorter paths to the app. |
+| `ALLOWED_HOSTS` | in production | Comma-separated host names `/mcp` answers to (see [MCP endpoint](#mcp-endpoint)) |
+| `ALLOWED_ORIGINS` | no | Comma-separated browser origins allowed to call `/mcp`. Default none |
 | `DELIVERY_SPEED_KMH` | no | Speed used for ETAs. Default 20 |
 | `ORDER_SIMULATION_SPEED` | no | How much faster than real time orders progress. Default 1 |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | for chat | Without both, `/api/chat` answers 503 `AGENT_NOT_CONFIGURED` |
+| `GEMINI_TIMEOUT_MS` | no | Bound for one model request. Default 60000, at most 300000; a turn gets three times this |
 | `DATASET_DIR` | no | Folder for `npm run seed`. Default `twiggy_genie_v1` |
 
 In the Supabase string, replace `[YOUR-PASSWORD]` including the brackets, and percent-encode
@@ -89,9 +94,32 @@ Bodies are JSON. Web routes use the `tg_session` cookie (7 days).
 
 Rate limits per client address: 10 failed logins and 20 signups per 15 minutes, 120 evaluation tokens per minute.
 
+## Public catalog
+
+For visitors who are not signed in. Read-only; no cookie or token is read.
+
+| Method and path | Success |
+|---|---|
+| `GET /api/public/restaurants` | `{city, total, nextOffset, restaurants}` |
+| `GET /api/public/restaurants/:id/menu` | `{restaurant, total, nextOffset, dishes}` |
+
+- **List parameters:** `city` (required), `q` (restaurant, cuisine or dish), `cuisine`, `diet`, `spice` (minimum, 0-5),
+  `maxDishPrice`, `minRating`, `limit` (1-50, default 10), `offset` (0-1000).
+- **Menu parameters:** `limit` (1-50, default 50), `offset`.
+- `total` counts matching restaurants, or dishes on the menu. `nextOffset` is null on the last page.
+- **Restaurant:** `id, name, city, cuisine, rating, isOpen, openHours, priceBand`; in the list also
+  `matchingDishCount` and up to 5 `dishes`.
+- **Dish:** `id, name, price, vegType, jainFriendly, spiceLevel, allergens, prepMinutes, rating`. `allergens: null`
+  means unknown. Nothing is filtered for allergies.
+- Descriptions, coordinates and delivery information are not returned.
+- **Errors:** 400 `INVALID_INPUT` (unknown or repeated parameters too), 404 `NOT_FOUND`, 422 `UNKNOWN_CITY`
+  with `validCities`, 429 `RATE_LIMIT_EXCEEDED`.
+- **Limits:** 60 requests a minute per client address and 600 across all of them, in memory. Behind a proxy,
+  set `TRUST_PROXY` or every visitor shares one address.
+
 ## Commerce API
 
-All routes need the session cookie. Money is in rupees.
+All routes need the session cookie (`DELETE /api/cart` has one alternative, below). Money is in rupees.
 
 | Method and path | Input | Success |
 |---|---|---|
@@ -100,7 +128,7 @@ All routes need the session cookie. Money is in rupees.
 | `GET /api/cart` | none | 200 `{cart}` with `warnings` |
 | `POST /api/cart/items` | `dishId`, one of `quantity` / `setQuantity`, optional `replaceCart`, `restrictions` | 200 `{cart}` |
 | `DELETE /api/cart/items/:dishId` | none | 200 `{cart}` |
-| `DELETE /api/cart` | none | 204, also ends restrictions |
+| `DELETE /api/cart` | none | 204, also ends restrictions; also accepts an evaluation user's bearer token |
 | `POST /api/orders/preview` | optional `restrictions` | 200 `confirmationId`, items, `total`, `etaMinutes`, `expiresAt`, `requiresExtraConfirmation` |
 | `POST /api/orders` | `confirmationId` | 201 `{order}` |
 | `GET /api/orders` | none | 200 latest 20 orders |
@@ -108,8 +136,8 @@ All routes need the session cookie. Money is in rupees.
 | `POST /api/orders/:id/cancel` | none | 200 `{order}` |
 
 The routes call the functions in `src/services/` (`searchRestaurants`, `getMenu`, `addToCart`,
-`viewCart`, `previewOrder`, `placeOrder`, `trackOrder`, `cancelOrder`). The eight MCP tools (M3)
-are to call the same ones, which validate their own input.
+`viewCart`, `previewOrder`, `placeOrder`, `trackOrder`, `cancelOrder`), which validate their own
+input. The [MCP tools](#tools) call the same ones.
 
 ### Quantities (also the contract for the M3 `add_to_cart` tool)
 
@@ -125,7 +153,8 @@ are to call the same ones, which validate their own input.
 cart, even if the request carrying them is then refused, and only tighten: diets and allergens
 accumulate with the profile's, and the budget is the lowest of the profile budget and every
 `maxTotal` so far. A looser value is ignored. They end when an order is placed or the cart is
-deleted with `DELETE /api/cart`. The search service accepts them too; the `GET` route does not.
+deleted with `DELETE /api/cart` (see [Clearing restrictions](#clearing-restrictions)). The search service accepts them too; the `GET` route and the
+`search_restaurants` MCP tool, which only read, do not.
 
 Cart, preview and search responses carry `effectiveRestrictions` (`diet`, `allergens`, `maxTotal`:
 profile and conversation combined). A response to a request that sent `restrictions`, including a
@@ -167,8 +196,10 @@ preview. The placed order stores the exact ETA from its preview. Replaying a use
 existing `orderId`.
 
 `requiresExtraConfirmation` is true when the total is **above** ₹2,000. The server reports this but
-cannot verify that a person agreed, and does not block placement. Whoever calls the API must ask;
-the M4 assistant must enforce a second confirmation before placing such an order.
+cannot verify that a person agreed, and does not block placement. A preview is not approval: whoever
+calls the API, including an AI agent, must get the user's explicit consent before ordering, and an
+additional explicit approval above ₹2,000 (exactly ₹2,000 does not need it). The M4 assistant must
+enforce both.
 
 ### Order lifecycle
 
@@ -223,18 +254,519 @@ curl -H "content-type: application/json" \
   http://localhost:3000/api/eval/token
 ```
 
-Send it as `Authorization: Bearer <token>` to `/mcp`. Authentication works there now; until M3 a
-valid token gets `501 NOT_IMPLEMENTED` and an invalid one `401`.
+Send it as `Authorization: Bearer <token>` to `/mcp`.
 
 Each account may hold 10 active tokens. List them with `GET /api/mcp-tokens` (active ones first) and
 revoke one with `DELETE /api/mcp-tokens/:id`. Evaluation users have no login, so their tokens can only expire.
 
+## MCP endpoint
+
+`/mcp` is a stateless Streamable HTTP MCP server with eight tools. `search_restaurants`, `get_menu` and
+`view_cart` only read. `add_to_cart`, `preview_order`, `place_order` and `cancel_order` write, and so does
+`track_order`, which records the simulated steps that have come due.
+
+### Tools
+
+Each call acts for the user of the bearer token; no tool takes a user ID. Unknown arguments are refused.
+String lengths are counted after trimming surrounding whitespace, and strings may not contain NUL.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `search_restaurants` | all optional: `q` (1-80 chars), `city` (1-80), `cuisine` (1-40), `diet` (`veg`, `jain`, `eggetarian`, `nonveg`), `spice` (integer 0-5, minimum level), `maxDishPrice` (rupees, 0.01-100000, two decimals), `maxEtaMinutes` (integer 1-1440), `minRating` (0-5), `limit` (integer 1-50, default 10) | `effectiveRestrictions`, `city`, `restaurants` with up to 5 matching dishes each |
+| `get_menu` | `restaurantId` (required, 1-20 chars) | `restaurant`, every dish with `eligible` and `blockedReasons` |
+| `view_cart` | none | `restaurant`, `items`, `total`, `etaMinutes`, `budget`, `effectiveRestrictions`, `restrictions`, `warnings` |
+| `add_to_cart` | `dishId` (required, 1-20 chars); exactly one of `quantity` (integer 1-50) or `setQuantity` (integer 0-50); `replaceCart?` (boolean, default false); `restrictions?` | the cart, as `view_cart` |
+| `preview_order` | `restrictions?` | `confirmationId`, `previewId` (same value), `restaurant`, `items`, `total`, `etaMinutes`, `address`, `expiresAt`, `requiresExtraConfirmation`, `effectiveRestrictions` |
+| `place_order` | `confirmationId` (required, 1-64 chars) | the order (below) |
+| `track_order` | `orderId` (required, 1-64 chars) | the order |
+| `cancel_order` | `orderId` (required, 1-64 chars) | the order, with `status` `CANCELLED` |
+
+An order is `orderId`, `restaurant`, `status`, `items`, `total`, `etaMinutes`, `address`, `placedAt` and
+`timeline` (`status` and time of each step). An ID that is not one of the user's own, including a
+malformed one, is `NOT_FOUND`.
+
+`restrictions` is `{diet?, allergens?, maxTotal?}`: `diet` as above; `allergens` up to 50 of `dairy`, `egg`,
+`gluten`, `peanut`, `shellfish`, `soy`, `tree_nut` (any case, surrounding whitespace ignored); `maxTotal`
+in rupees (0.01-100000, two decimals). When sent, the result also lists `ignoredRestrictions`.
+
+### Cart quantities
+
+- `quantity` is **added** to the line. It is not idempotent: a retry adds again. After a lost response,
+  call `view_cart` first, or use `setQuantity`.
+- `setQuantity` is **absolute**: repeating it leaves the same quantity, and 0 removes the line.
+- A line holds at most 50. A cart holds one restaurant, taken from the dish (there is no `restaurantId`
+  argument). A dish from another is refused with `DIFFERENT_RESTAURANT` unless `replaceCart` is true,
+  which discards the current items.
+- Adding or raising a quantity must pass the open-status, city, diet, allergen and budget rules.
+  Lowering, removing or repeating a quantity is always allowed; problems show up in `warnings`.
+- `restrictions` are saved on the cart **before** the change is attempted, so they stay even when it is
+  refused. They only tighten, and end when an order is placed or the cart is cleared (see below).
+- An unexpected database or server failure undoes the whole request, restrictions included. If the
+  connection is lost while committing, call `view_cart` to see what was saved.
+
+### Clearing restrictions
+
+Restrictions are temporary and only the user may end them. No tool does.
+
+- **Web user:** `DELETE /api/cart` with the session cookie.
+- **Evaluation user** (no login): the same request with their own token.
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/cart
+```
+
+It answers 204, empties that token's cart, ends its restrictions and makes earlier previews stale.
+The profile's diet, allergens and budget stay, and so do the user's
+[food safety settings](#food-safety). Only an evaluation user's token is accepted; a web
+user's token gets 401. When an `Authorization` header is sent, the cookie is ignored.
+
+Send it only when the user asks to start over. The server cannot tell a person from an agent holding
+the token, so an agent with its own HTTP access could send it: give agents MCP access only.
+
+### Preview and confirmation
+
+- `preview_order` rechecks the cart at current prices and stores a confirmation for that cart, profile,
+  prices and ETA. It places no order. The total is the sum of item prices; there are no fees or taxes.
+- A city is required (`CITY_REQUIRED`). A street address is not: without one, `address` is `null` and
+  delivery uses the city's centre, or the profile's coordinates.
+- The confirmation expires after 10 minutes. Placing an order (`place_order` or `POST /api/orders`) also refuses it
+  once used, or if the cart, profile, prices or ETA have changed since. Each preview issues a new one.
+- `requiresExtraConfirmation` is true only when the total is **above** Rs 2,000. Such an order needs an
+  additional explicit approval step; exactly Rs 2,000 does not. It is a flag: nothing in the server
+  blocks on it.
+
+**Human confirmation is the client's job.** A preview is not permission to order. An agent must show it
+to the user and get an explicit yes before placing the order, and a second one when
+`requiresExtraConfirmation` is true. The server cannot tell whether a person approved: any holder of a
+token can call a tool with no human involved, and tool annotations are only hints.
+
+The result is in `structuredContent`, and as the same JSON in a text block. A refusal or failure sets
+`isError` with `{"error": CODE}`: the REST codes (such as `NOT_FOUND`, `CITY_REQUIRED`, `UNKNOWN_CITY`),
+`INVALID_INPUT` with field messages, or `INTERNAL_ERROR` with no details. Restaurant and dish text is
+untrusted data.
+
+`search_restaurants` does not take `restrictions`, because saving them would change the cart. Limits
+already saved on the profile and cart always apply, and `diet` narrows one search.
+
+### Ordering, tracking and cancelling
+
+1. `add_to_cart`, then `preview_order`.
+2. The agent shows the preview and gets the user's explicit yes, and a second one above Rs 2,000.
+3. `place_order` with the `confirmationId`. It rechecks everything, creates the order, empties the cart
+   and ends the temporary restrictions in one transaction. One confirmation, or one cart, gives at most
+   one order, however many requests arrive at once.
+4. `track_order` for progress, `cancel_order` to cancel before dispatch.
+
+There is no approval argument: the server has no way to check it.
+
+- **Lost response:** the order may exist although `place_order` returned nothing or `INTERNAL_ERROR`.
+  Call it again with the same `confirmationId`: `CONFIRMATION_USED` carries the `orderId`. Do this before
+  previewing again, or a second order can result.
+- **Tracking** is simulated (see [Order lifecycle](#order-lifecycle)); no restaurant or courier reports
+  anything. `etaMinutes` is counted from `placedAt`, not the time remaining. Speed is the one saved with
+  the order.
+- **Cancellation** works in `PLACED`, `ACCEPTED` and `PREPARING`. From `OUT_FOR_DELIVERY` it is
+  `NOT_CANCELLABLE` with the current `status`. Repeating it changes nothing. There are no payments, so
+  there is nothing to refund.
+
+### Protocol
+
+- `POST` only (others: 405). No sessions, `Mcp-Session-Id` or event streams; responses are JSON.
+- Send `Content-Type: application/json` and `Accept: application/json, text/event-stream`.
+- Bodies are one JSON-RPC 2.0 message of at most 16 kB. Batches are refused.
+- Methods: `initialize`, `ping`, `tools/list` and `tools/call` (see [Tools](#tools)).
+  Notifications get 202 with no body.
+- An unsupported `MCP-Protocol-Version` header is refused with 400, except on `initialize`. There the
+  installed SDK (`@modelcontextprotocol/sdk` 1.32.3) ignores the header and negotiates from
+  `params.protocolVersion`: a supported version is echoed, any other is answered with the latest
+  (`2025-11-25`).
+
+| JSON-RPC code | When | HTTP status |
+|---|---|---|
+| -32700 | The body is empty or not valid JSON | 400 |
+| -32600 | Not a JSON-RPC message (including a bare string, number, boolean or `null`), a batch, too large, wrong media type | 400, 413, 415 |
+| -32601 | Unknown method | 200 |
+| -32602 | Invalid parameters or unknown tool | 200 |
+| -32603 | Unexpected server error, with no details | 500 |
+| -32000 | Refused by the transport (method, `Accept`, protocol version) | 400, 405, 406 |
+
+### Authentication and limits
+
+Every request needs `Authorization: Bearer <token>`; session cookies are ignored. A missing, invalid,
+revoked or expired token gets 401. Limits are 300 requests a minute per user, shared by all of that
+user's tokens, and 100 rejected tokens a minute per client address. Host, `Origin` and authentication
+refusals use the web API's `{"error":"CODE"}` shape, not JSON-RPC.
+
+### Host and Origin checks
+
+Both run before authentication and apply to `/mcp` only.
+
+- **Host** must be in `ALLOWED_HOSTS`, else 403 `UNTRUSTED_HOST`. An entry is `name` (any port) or
+  `name:port` (exactly that `Host` value), case-insensitive, with no wildcards. Outside production,
+  `localhost`, `127.0.0.1` and `[::1]` are also allowed.
+- **Origin:** a request without one passes (external MCP clients and graders send none). A request
+  with one is refused with 403 `CROSS_ORIGIN_REQUEST` unless it exactly matches an entry in
+  `ALLOWED_ORIGINS`, including when it is this server's own origin.
+- **Production** (`NODE_ENV=production`, exactly): the server does not start unless `ALLOWED_HOSTS`
+  is set, or if either list names the local machine. That covers `localhost`, `*.localhost` and the
+  usual system aliases; `127.0.0.0/8`, `0.0.0.0/8`, `::1` and `::`, including IPv4-mapped,
+  IPv4-compatible and NAT64 forms; and other spellings such as `127.1` or `0x7f000001`. Listed
+  names are also resolved once at startup and refused if any address is one of these. A name that
+  does not resolve is accepted. No DNS lookup happens per request.
+
+```sh
+NODE_ENV=production
+ALLOWED_HOSTS=twiggy.example.com
+ALLOWED_ORIGINS=            # or https://app.example.com
+TRUST_PROXY=1               # one reverse proxy in front
+```
+
+### Behind a proxy
+
+The proxy must pass the public `Host` header through. If it rewrites it, list the value it sends.
+`X-Forwarded-Host` and `Forwarded` are never used for the `/mcp` Host check. `TRUST_PROXY` affects
+the client address used by rate limits: set it to the exact number of proxies, each of which
+overwrites or appends the client address, with no shorter path to the app. A count that is too high
+lets clients choose their own address. The web API's cross-origin write check is unchanged: behind a
+trusted proxy it compares `Origin` with `X-Forwarded-Host` when present, so the proxy should
+overwrite or remove that header.
+
+## Chat assistant
+
+A server-side agent (Gemini, `@google/genai`) that orders through this application's own MCP server.
+Run `npm run migrate` first: it needs `migrations/004_agent.sql`, `005_safety_policy.sql`,
+`006_operation_ledger.sql` and `007_operation_actions.sql`.
+
+### Model and cost
+
+- Tested with `gemini-3.8-flash`. The ID is used exactly as configured, with no fallback to another model.
+- On 25 December 2026 Google's pricing page listed a free tier for it (input and output free of charge).
+  Paid prices were $0.75 / $3.75 per million input / output tokens until 31 December 2026, then $1.50 / $7.50.
+  Whether your project is billed depends on its own billing setting; the application cannot tell.
+- **On the free tier Google uses prompts and replies to improve its products.** Chat text and the user's
+  food settings are sent to the model, so use synthetic test profiles. See [Privacy](#privacy).
+- Free-tier rate limits are per project and not published for this model. See the AI Studio dashboard.
+- **It was slow when tested:** single requests took 68 to 159 seconds on 25 December 2026, more than the
+  60 second default. Raise `GEMINI_TIMEOUT_MS` (for example to 200000) if turns end in `PROVIDER_TIMEOUT`.
+- `npm run live:gemini` is an optional check: exactly two model requests, no database, nothing ordered.
+
+### Benchmark plan (PERF-01, not yet run)
+
+1. `npm run bench:gemini -- list` reads Google's model metadata (no generation) and prints the Flash and
+   Flash-Lite IDs that support `generateContent`. Choose candidates from that list only.
+2. `BENCH_MODELS=<current>,<candidate> npm run bench:gemini -- run --confirm-live` sends six synthetic cases
+   per model for three rounds (18 requests per model). It records first-chunk and total latency (p50, p95)
+   and whether the right tool was called with the right arguments. No tool runs and no database is used.
+3. Change `GEMINI_MODEL` only after comparing. The application never switches models itself.
+
+A candidate should call the right tool in every case and keep a whole turn under 30 seconds at p95.
+With `AGENT_TIMING=1` the server logs the duration and size of each model and tool call, without content.
+
+### Endpoints
+
+All need the session cookie (no bearer tokens). Writes from another origin are refused.
+
+| Method and path | Body | Success |
+|---|---|---|
+| `POST /api/chat/conversations` | none | 201 `{conversationId}` |
+| `GET /api/chat/conversations/:id` | none | 200 `{conversationId, messages, approval, cancellation, cartReconciliation, safetySettings}` |
+| `POST /api/chat/conversations/:id/messages` | `messageId` (UUID), `operationId` (UUID, optional), `message` (1-2000 chars); see [Retries](#retries-and-operation-identity) | 200 event stream |
+| `POST /api/chat/conversations/:id/approvals/:approvalId` | `decision` (`approve` or `reject`), `challenge` | 200 `{approval, order?}` |
+| `POST /api/chat/conversations/:id/cancellations/:cancellationId` | `decision`, `challenge` | 200 `{cancellation, order?}` |
+| `POST /api/chat/conversations/:id/cart-proposals/:proposalId` | `decision` (`confirm` or `keep`) | 200 `{proposal, cart?}` |
+| `POST /api/chat/conversations/:id/cart-operations/:operationId/review` | `{}` | 200 `{operationId, challenge, expiresAt, cart}` |
+| `POST /api/chat/conversations/:id/cart-operations/:operationId/reconcile` | `challenge` from the review | 200 `{cart}` |
+| `POST /api/chat/conversations/:id/restrictions/acknowledge` | `unsupported`: exactly the listed items | 200 `{settings}` |
+| `GET /api/safety-settings` | none | 200 `{settings}` |
+| `PUT /api/safety-settings` | see [Food safety](#food-safety) | 200 `{settings}` |
+
+History is kept by the server; the client sends only the new message. Another user's conversation or
+approval is 404. A resent `messageId` is 409 `DUPLICATE_MESSAGE`; a second message while one is running is
+409 `TURN_IN_PROGRESS`. Refusals before the stream starts are ordinary JSON errors.
+
+### Stream events
+
+Each is `event: <name>` and `data: <JSON>`. Lines beginning with `:` are heartbeats.
+
+| Event | Data |
+|---|---|
+| `message_delta` | `{text, source}`: the whole reply, once, after the turn is saved. `source` is always `server`. Render as plain text |
+| `tool_start` | `{tool}` |
+| `tool_result` | `{tool, ok, result}`: the tool's result without confirmation IDs, addresses or restaurant descriptions |
+| `approval_required` | the approval (below), sent after the model has finished |
+| `cancel_confirmation_required` | `{cancellationId, status, challenge, orderId, order: {restaurant, total, status, items}}` |
+| `cart_reconciliation_required` | `{operationId, requested}`: a cart change has no known result |
+| `restriction_clarification_required` | `{unresolved, unsupported, version, scope: "ASSISTANT_ONLY"}`: the assistant's changes are paused (direct REST and MCP ordering is not); see [Food safety](#food-safety) |
+| `operation_status` | `{operationId, status, replay, changes, rejected, unconfirmed}`: see [Retries](#retries-and-operation-identity) |
+| `complete` | `{stopReason, usage: {promptTokens, outputTokens, estimated?}}` |
+| `error` | `{code}` |
+
+A turn ends with `complete` or `error`; `complete` is sent only once the turn is saved. Show prices and order states from `tool_result`,
+`approval_required` and the approval response.
+
+`error` codes: `PROVIDER_TIMEOUT`, `PROVIDER_QUOTA`, `PROVIDER_AUTH`, `MODEL_UNAVAILABLE`, `PROVIDER_ERROR`,
+`TURN_TIMEOUT`, `TOOL_ITERATION_LIMIT`, `TOKEN_BUDGET_EXCEEDED`, `MODEL_OUTPUT_REJECTED`,
+`CONVERSATION_SUPERSEDED`, `PERSISTENCE_FAILED`, `ABORTED`, `INTERNAL_ERROR`. After `PERSISTENCE_FAILED`, reload
+the conversation before doing anything else; the same `messageId` is not run again. For the others, if no tool ran,
+the same `messageId` may be sent again. If one did, its effects stay and the turn is remembered.
+
+### Order approval
+
+The model is not offered `place_order`, and calling it anyway is answered with `APPROVAL_REQUIRED`. When it
+calls `preview_order`, the server keeps the `confirmationId` and sends the client:
+
+`{approvalId, status: "PENDING", step: 1, challenge, requiresSecondApproval, preview: {restaurant, items, total, etaMinutes, address, expiresAt, effectiveRestrictions}}`
+
+Only `POST .../approvals/:approvalId` with that `challenge` places the order. Chat messages such as "yes" do not.
+
+| Status | Meaning | Next |
+|---|---|---|
+| `PENDING` | waiting for the user | approve or reject |
+| `AWAITING_SECOND` | total above Rs 2,000, approved once | approve again with the **new** challenge |
+| `PLACING` | being placed | wait; after 60 s without a result it can be approved again to check |
+| `PLACED` | done, `orderId` set | repeating the approval returns the same order |
+| `UNCERTAIN` | no answer from placement | approve again: checks the same confirmation, never a new one |
+| `FAILED` | the shop refused, `failure` has the code | preview again |
+| `REJECTED`, `SUPERSEDED`, `EXPIRED` | dead | preview again |
+
+- Exactly Rs 2,000 needs one approval.
+- A user has one open approval at a time. A newer preview or a cart change through chat supersedes it. A cart,
+  profile or price change made elsewhere is caught at placement (`CONFIRMATION_STALE`).
+- Approvals expire with their preview (10 minutes) and are claimed by one conditional database update, so
+  concurrent presses give at most one order.
+- While an order is `PLACING` or `UNCERTAIN`, the assistant cannot make a new preview
+  (`ORDER_OUTCOME_UNKNOWN`). Resolve it from the conversation that created it.
+- Lost placement response: the server repeats `place_order` with the same `confirmationId`;
+  `CONFIRMATION_USED` yields the `orderId`, which is then tracked.
+
+Errors: 409 `APPROVAL_CHALLENGE_MISMATCH`, `APPROVAL_NOT_PENDING`, `APPROVAL_EXPIRED`,
+`APPROVAL_IN_PROGRESS`, `APPROVAL_CONFLICT`, each with `status`.
+
+### What the assistant says
+
+The model's prose is never shown or stored, thoughts and text beside tool calls included. The server writes every
+reply from its own records: tool results of the turn, the approval, cancellation and cart-change records, and the
+orders table. The model can only select one fixed sentence by answering with its code alone (`ASK_DISH`,
+`ASK_QUANTITY`, `ASK_RESTAURANT`, `ASK_ORDER`, `ASK_CITY`, `ASK_REPLACE_CART`, `GREETING`); anything else is
+ignored. Replies are therefore in English and less conversational than model text. Dish and restaurant names in a
+reply come from the catalog.
+
+### Cancellation
+
+The model is offered `cancel_order`, but calling it only creates a request and a card. The order is cancelled only
+by `POST .../cancellations/:cancellationId` with its `challenge`. The authority to cancel ends after 5 minutes, on
+rejection and on any new chat message, in every state. The shop checks it again inside the cancelling transaction.
+An `UNCERTAIN` request can be confirmed again: the server first reads the order, and reports `CANCELLED` if the
+earlier attempt worked. Otherwise it sends a new attempt only while the authority still stands, and answers 409
+`CANCELLATION_EXPIRED` or `CANCELLATION_WITHDRAWN` when it does not. Rejecting reads the order the same way.
+
+### Cart changes with no answer
+
+Every cart change is recorded before it is sent. If no answer comes back, further cart changes and previews are
+refused (`CHECK_CART_FIRST`), in any conversation, until the user reviews and confirms the cart:
+
+1. `.../review` returns the cart with a single-use `challenge`, valid 5 minutes.
+2. `.../reconcile` with that `challenge` succeeds only if the cart is unchanged since the review. Otherwise it is
+   409 `CART_CHANGED`, `REVIEW_EXPIRED` or `REVIEW_CHALLENGE_MISMATCH`: review again.
+
+A change sent less than 60 seconds ago cannot be reviewed yet. One message changes a given dish at most once,
+however the model words or repeats the call; a second wish for more needs a new message.
+
+### Food safety
+
+Each user has **one safety policy**, shared by all conversations. Its diet (`veg`, `jain`, `eggetarian`) and
+allergen exclusions are applied by the shop together with the profile's, to chat, REST and MCP alike. It only
+ever narrows the profile, which stays in force whatever the policy says. It is changed under the same
+database lock as cart changes, previews and orders, so each of those sees either all of a change or none; a
+change also makes earlier previews and approval cards stale.
+
+`GET /api/safety-settings` returns:
+
+| Field | Meaning |
+|---|---|
+| `version` | changes with every change to the policy |
+| `diet`, `allergens` | enforced |
+| `unsupported` | named requirements the shop cannot filter for (vegan, halal, onion, kiwi) |
+| `unresolved` | what could not be interpreted: `nuts`, `allergy`, `language`, `assistant_flagged` |
+| `waived` | unsupported requirements the user accepted as unchecked; still disclosed in replies |
+| `otherLanguagesCovered` | the user declared the settings complete for messages in other scripts |
+
+While `unsupported` or `unresolved` is non-empty the assistant cannot add to the cart or preview, and its
+approvals cannot place an order (`RESTRICTION_UNRESOLVED`). Removing food still works. To resolve, show the
+settings to the user and send what they confirm:
+
+`PUT /api/safety-settings` with `{version, diet, allergens, acceptUnchecked?, confirmRemovals?, otherLanguagesCovered?}`
+
+- `diet` and `allergens` replace the policy's. `version` must be current (409 `SAFETY_SETTINGS_CHANGED`).
+- `confirmRemovals` must name exactly what is taken away: allergen names, and `diet` for a looser diet
+  (409 `REMOVAL_NOT_CONFIRMED` with `removals`). Nothing is weakened without this.
+- `acceptUnchecked` must equal `unsupported` (409 `RESTRICTIONS_CHANGED`). The acknowledge endpoint does this
+  part alone and leaves `unresolved` open.
+- Saving clears `unresolved`.
+
+The hold applies to the assistant. A user's own REST calls and external MCP clients are not held, though the
+policy's diet and allergens bind them. Removing a setting does not remove the same restriction if it was also
+saved on the cart (by a model or client that sent `restrictions`); that ends with the cart.
+
+Vegetarian, vegan and Jain are different things. Vegan is `unsupported`, with vegetarian applied as a floor
+that is not a vegan guarantee. A budget said in chat is a shopping instruction and stays with its conversation.
+
+### What chat text can and cannot do
+
+**The assistant does not recognise every allergy or requirement written in free text.** Only the profile and
+the saved safety settings are authoritative, and every reply that lists food says which are in force and that
+anything else may not have been understood.
+
+- A small English reader adds the listed allergens, vegetarian, eggetarian and Jain to the policy, and marks
+  named foods it cannot filter for as `unsupported`.
+- Any allergy or intolerance statement pauses changes until the settings are saved, unless every allergen it
+  names was already saved by the user. A sentence can be only partly understood.
+- A message containing letters of a non-Latin script pauses changes (`language`), unless
+  `otherLanguagesCovered`.
+- The model is told to call `flag_food_requirement`, which only pauses changes, for a requirement in any
+  language that the policy does not list. This is a model judgment and can miss.
+- **Not detected:** romanised Hindi or other Latin-script languages without the words the reader knows, when
+  the model does not flag it ("moongphali mat dena"); misspellings; indirect wording ("peanuts could kill me").
+- It can also read too much: "no dosa today" is taken as an unsupported requirement. "I don't want the dosa"
+  is not.
+
+"Do not add anything else" or "stop adding" refuses additions for that message, including one still running in
+another conversation; "don't change my cart" and "stop" refuse removals in that conversation too; "don't order
+it" withdraws the approval card. These are English only and apply to the message that says them.
+
+### Retries and operation identity
+
+| ID | One per | Reused |
+|---|---|---|
+| `messageId` | HTTP attempt to deliver a message | resending an identical request |
+| `operationId` | thing the user did (one press of Send) | **every retry of it**, also with a new `messageId` or conversation |
+
+- Without `operationId`, the `messageId` is used, and a retry under a new `messageId` can add again.
+- An operation ID is bound, per user, to the text of its first request (spacing and letter case aside).
+  The same ID with other text changes nothing: `CONFLICT`, or 409 `OPERATION_CONFLICT` when the
+  `messageId` was also reused in that conversation.
+- One turn at a time may send an operation's changes, in whatever conversation. The first to record an
+  attempt holds it, and a request that began before that attempt ended never takes it over, however late
+  its model answers. A repeat changes, previews and
+  cancels nothing (`DUPLICATE_OPERATION`), and the reply comes from the ledger. An operation that was only
+  partly carried out is not completed by a retry: the user asks for the rest as a new operation.
+- What an operation attempts (tool, dish, `quantity` or `setQuantity`, `replaceCart`) is recorded before any
+  of it is sent. An operation of which nothing was carried out or left open can be retried, but only with those
+  arguments: anything else is `CONFLICT` and that batch of changes does not run. The request that made
+  the attempt cannot change them either (`ACTION_FROZEN`); it may still add other dishes.
+- The assistant never removes, reduces or replaces anything in a cart; it only adds and raises quantities. No
+  wording in a chat message counts as permission. When one reply asks for anything else, none of that reply's cart
+  calls run, no further cart change or preview is made in the turn, and any open approval card is withdrawn.
+  Changes committed earlier in the turn stay, and the reply lists them apart from what is only proposed.
+  It stores a proposal (the resulting restaurant, dishes, quantities, unit prices and total, bound to the user
+  and the cart's version, for five minutes) and sends `cart_replacement_confirmation_required`; the conversation
+  also returns it as `cartProposal`. Only the user's `confirm` request writes it, once, after checking the cart
+  version, every unit price and the total again, and, if anything is added, every restriction (`CART_CHANGED`, `PRICE_CHANGED`, `PROPOSAL_EXPIRED`,
+  `PROPOSAL_NOT_PENDING`, or the shop's own refusal). `keep` discards it, as does any later chat message.
+  `add_to_cart` over MCP and the cart API are unchanged.
+- A request is admitted to an operation in one statement, which also says who holds it. A request admitted
+  while another turn was running never dispatches under that ID, even once that turn has finished.
+
+`operation_status` is sent when a request changed, tried to change or repeated an operation, and for every
+request that named an `operationId`. `changes` lists what committed, `rejected` what was not carried out and
+`unconfirmed` what has no known result:
+
+| `replay` | `status` | Meaning |
+|---|---|---|
+| false | `COMPLETED` | carried out by this request |
+| false | `PARTIAL` | some of it was carried out and some was not |
+| false | `REJECTED` | the shop refused; nothing changed |
+| false | `UNCERTAIN` | a change has no known result; see `cart_reconciliation_required` |
+| false | `NOT_ATTEMPTED` | no change has been attempted under this ID |
+| true | `COMPLETED` | carried out earlier; nothing done now |
+| true | `PARTIAL` | only part was carried out earlier; nothing done now |
+| true | `REJECTED` | another request attempted it and nothing changed; it may be retried |
+| true | `PENDING` | the earlier request is still running |
+| true | `UNCERTAIN` | the earlier result is unknown; it is never sent again |
+| true | `CONFLICT` | the ID belongs to a different request |
+
+- A lost answer to a change the ledger shows was committed is `COMPLETED`. The cart still has to be reviewed
+  before the assistant changes it again.
+- A new user action must get a new `operationId`, even with the same text.
+- After a lost SSE stream, `GET` the conversation first. The same `messageId` answers 409
+  `DUPLICATE_MESSAGE` once it has been run.
+- This applies to chat. REST and MCP `add_to_cart` are unchanged: `quantity` adds again on every call.
+
+### How the agent reaches the tools
+
+It uses the official MCP client against the same MCP router as `/mcp`, on a second listener bound to
+`127.0.0.1` on a random port. Each turn gets a random token, held only in memory, that names the signed-in
+user, is revoked when the turn ends and expires on its own shortly after the turn limit. `app.locals.close()`
+(called on SIGINT and SIGTERM) revokes all of them and closes the listener. The public `/mcp` endpoint does not accept it. Arguments are checked
+against the discovered schemas before a call, and no tool takes a user ID.
+
+Further guards: `add_to_cart` only takes dish IDs seen in the conversation or typed by the user;
+`cancel_order` only proposes, for a known order; only a reply that finishes with `STOP` and has whole function
+calls is used. All calls in one reply are checked before the first runs: one unknown tool, invalid argument,
+unknown ID, conflicting change or excess over the tool limit stops them all. The shop verifies the turn lease and
+deadline inside each changing transaction, so a stale or overdue worker changes nothing.
+
+### Privacy
+
+**What the model receives:** the minimised chat history, the food settings, budget and latest order ID, and tool
+results. Addresses, confirmation IDs and restaurant descriptions are removed from tool results, and the profile's
+name is not sent. Email addresses, phone numbers, stated delivery addresses and the saved address are removed from
+chat messages by pattern. **This is a best effort: other personal or health details typed into chat, and addresses
+worded in other ways, reach the model and are stored.**
+
+| Data | Kept | Deleted |
+|---|---|---|
+| Conversation text (minimised) | last 10 turns, about 60,000 characters | when the conversation drops out of the user's newest 20 |
+| Approvals (preview, with address), cancellations, cart changes | with their conversation | with it; a conversation with an open outcome is kept |
+| Safety policy, including short requirement labels cut from chat | until changed | accepted labels remain in `waived` |
+| Operation IDs (two IDs and a time) | indefinitely | not deleted |
+| Orders and confirmations | indefinitely | not deleted |
+
+There is no endpoint to delete a conversation or an account. Deleting a `users` row in the database removes all of
+the above. Data sent to the model is kept under Google's terms, which this application does not control.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Messages per user | 10 a minute, 100 a day |
+| Messages across all users | 30 a minute |
+| Other chat requests per user | 60 a minute |
+| Model calls per turn | 5, with no automatic retries |
+| Tool calls per turn | 8; search results capped at 8 restaurants |
+| Output tokens per model call | 2048, thinking level low |
+| Tokens per turn, all model calls together | 100,000, by estimate (see below) |
+| History sent to the model | 10 turns or about 60,000 characters |
+| Conversations kept per user | 20 |
+
+Before each call, an estimate of the input and the most output allowed are reserved. Whatever the provider does
+not report, including for a failed call, is charged at that reservation and `usage.estimated` is set. The estimate
+is not the provider's tokenizer, so the limit is not a guaranteed ceiling on what is billed.
+
+Rate limits are in memory, per process. Token use is totalled per conversation in `agent_conversations`.
+
 ## Known limitations
 
+- `/mcp` sends no CORS headers and requires a token on preflight requests, so cross-origin browser
+  clients cannot use it, even from an allowlisted origin.
+- Requests refused for their Host or `Origin` are not rate limited or logged.
+- The two-decimal rule for rupee amounts is only described in the tool schemas, not enforced by them:
+  `multipleOf: 0.01` rejects valid amounts such as 0.07 and 19.99. The server enforces it exactly, so a
+  client may see `INVALID_INPUT` for an amount its schema check allowed. Round computed amounts to paise.
+- Unused confirmations are never deleted.
+- No MCP tool lists orders: a client that loses an `orderId` and its `confirmationId` cannot find the order
+  through MCP. Web users have `GET /api/orders`.
+- External MCP and REST clients are still trusted to get approval themselves (see
+  [Preview and confirmation](#preview-and-confirmation)). Only the chat assistant enforces it on the server.
+- Chat: free-text detection of food requirements is partial (see [What chat text can and cannot do](#what-chat-text-can-and-cannot-do)).
+- Chat: allergen filtering rests on the catalog's dish data and cannot rule out traces or errors in it.
+- Chat: removal of personal details from messages is by pattern and will miss some.
+- Chat: there is no daily or project-wide token ceiling, only the per-turn budget and message limits.
+- Chat: conversation text is stored in the database until the conversation is dropped (see [Privacy](#privacy)).
 - Rate limits are held in memory, per process, and reset on restart.
 - No email verification, password change or "sign out everywhere".
 - Evaluation users are never deleted, and `/api/eval/token` is open (rate limited only).
-- Evaluation users have no web session, so they will order through MCP (M3).
+- Evaluation users have no web session, so they order, track and cancel through MCP.
 - ETAs use straight-line distance. Order progress is simulated from the ETA, not from real events.
 - The dataset has no dish availability, so only restaurants can be closed.
 

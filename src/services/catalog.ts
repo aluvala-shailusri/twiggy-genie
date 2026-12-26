@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { AppError } from "../errors.js";
 import { catalogIdSchema, searchSchema, toPaise } from "../validation.js";
-import { applyRestrictions, effectiveView, loadRestrictions, reportingRestrictions } from "./cart.js";
+import { effectiveView, loadRestrictions, restrictedTransaction } from "./cart.js";
 import {
   deliveryCheck,
   dishBlocks,
@@ -13,6 +13,7 @@ import {
   rupees,
   type Commerce,
   type Dish,
+  type Queryable,
   type Restaurant,
 } from "./policy.js";
 
@@ -37,21 +38,21 @@ const dishView = (dish: Dish) => ({
  */
 export async function searchRestaurants(c: Commerce, userId: string, input: unknown) {
   const query: z.infer<typeof searchSchema> = searchSchema.parse(input);
-  if (query.restrictions) await applyRestrictions(c, userId, query.restrictions);
-  return reportingRestrictions(c, userId, query.restrictions, () => findRestaurants(c, userId, query));
+  if (!query.restrictions) return findRestaurants(c, c.db, userId, query);
+  return restrictedTransaction(c, userId, query.restrictions, (client) => findRestaurants(c, client, userId, query));
 }
 
-async function findRestaurants(c: Commerce, userId: string, query: z.infer<typeof searchSchema>) {
-  const profile = await loadProfile(c.db, userId);
+async function findRestaurants(c: Commerce, db: Queryable, userId: string, query: z.infer<typeof searchSchema>) {
+  const profile = await loadProfile(db, userId);
   const cityInput = query.city ?? profile.city;
   if (!cityInput) throw new AppError(422, "CITY_REQUIRED");
-  const city = await resolveCity(c.db, cityInput);
+  const city = await resolveCity(db, cityInput);
   // `city` is only what is being browsed; delivery depends on the profile alone.
-  const { home, reason } = (await deliveryCheck(c.db, profile))(city.name);
+  const { home, reason } = (await deliveryCheck(db, profile))(city.name);
   const deliverable = reason === null;
   const from = home ?? city;
 
-  const limits = effectiveLimits(profile, await loadRestrictions(c.db, userId));
+  const limits = effectiveLimits(profile, await loadRestrictions(db, userId));
   const effectiveRestrictions = effectiveView(limits);
   if (query.diet) limits.diets.push(query.diet);
   const priceCaps = [limits.maxTotalPaise, query.maxDishPrice ? toPaise(query.maxDishPrice) : null].filter(
@@ -59,8 +60,8 @@ async function findRestaurants(c: Commerce, userId: string, query: z.infer<typeo
   );
   const priceCap = priceCaps.length ? Math.min(...priceCaps) : Infinity;
 
-  const { rows: restaurants } = await c.db.query<Restaurant>("SELECT * FROM restaurants WHERE city = $1", [city.name]);
-  const { rows: dishes } = await c.db.query<Dish>(
+  const { rows: restaurants } = await db.query<Restaurant>("SELECT * FROM restaurants WHERE city = $1", [city.name]);
+  const { rows: dishes } = await db.query<Dish>(
     "SELECT d.* FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = $1 ORDER BY d.rating DESC, d.id",
     [city.name],
   );

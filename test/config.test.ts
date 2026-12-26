@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import pg from "pg";
 import { poolConfig, type Db } from "../src/db/pool.js";
 import { ConfigError, describeError } from "../src/errors.js";
+import { checkHostPolicy, checkHostResolution } from "../src/middleware/security.js";
 import { serve } from "./helpers.js";
 
 const SECRET = "s3cretPassw0rd";
@@ -131,6 +132,84 @@ describe("error sanitization", () => {
       assert.equal(run.status, 1);
       assert.match(run.stderr, new RegExp(name));
     }
+  });
+
+  test("unsafe or missing host settings stop startup", () => {
+    for (const [name, env] of [
+      ["ALLOWED_HOSTS", { NODE_ENV: "production", ALLOWED_HOSTS: "" }],
+      ["ALLOWED_HOSTS", { NODE_ENV: "production", ALLOWED_HOSTS: "localhost:3000" }],
+      ["ALLOWED_HOSTS", { NODE_ENV: "production", ALLOWED_HOSTS: "app.example.com,127.1" }],
+      ["ALLOWED_ORIGINS", {
+        NODE_ENV: "production", ALLOWED_HOSTS: "app.example.com", ALLOWED_ORIGINS: "http://[::1]:3000",
+      }],
+      ["ALLOWED_HOSTS", { ALLOWED_HOSTS: "https://app.example.com" }],
+      ["ALLOWED_HOSTS", { ALLOWED_HOSTS: "*.example.com" }],
+      ["ALLOWED_ORIGINS", { ALLOWED_ORIGINS: "*" }],
+      ["ALLOWED_ORIGINS", { ALLOWED_ORIGINS: "null" }],
+      ["ALLOWED_ORIGINS", { ALLOWED_ORIGINS: "https://app.example.com/" }],
+    ] as const) {
+      const run = spawnSync(process.execPath, [fileURLToPath(new URL("../src/server.js", import.meta.url))], {
+        env: { ...process.env, DATABASE_URL: "postgresql://app:pw@localhost/app", PORT: "0", ...env },
+        encoding: "utf8", timeout: 5000,
+      });
+      assert.equal(run.status, 1, JSON.stringify(env));
+      assert.match(run.stderr, new RegExp(name));
+    }
+  });
+
+  const LOCAL_HOSTS = [
+    "localhost", "LocalHost:3000", "app.localhost", "a.b.localhost", "localhost.localdomain", "ip6-localhost",
+    "127.0.0.1", "127.0.0.2", "127.255.255.254:443", "127.1", "2130706433", "0x7f000001", "0x7f.0.0.1",
+    "0177.0.0.1", "0.0.0.0", "0", "[::1]", "[0:0:0:0:0:0:0:1]", "[::]", "[::ffff:127.0.0.1]",
+    "[::ffff:7f00:1]", "[0:0:0:0:0:ffff:7fff:ffff]", "[::ffff:0.0.0.0]", "[::127.0.0.1]", "[64:ff9b::127.0.0.1]",
+  ];
+
+  test("production refuses every spelling of loopback; development accepts them", () => {
+    const refuses = (setting: string, policy: Parameters<typeof checkHostPolicy>[0]) =>
+      assert.throws(
+        () => checkHostPolicy(policy),
+        (error: Error) => error instanceof ConfigError && error.message.startsWith(setting),
+        JSON.stringify(policy),
+      );
+    for (const host of LOCAL_HOSTS) {
+      refuses("ALLOWED_HOSTS", { production: true, allowedHosts: ["app.example.com", host] });
+      checkHostPolicy({ allowedHosts: [host] });
+    }
+    // Trailing dots, and forms that no URL parser accepts.
+    for (const host of ["localhost.", "127.0.0.1.", "999.0.0.1", "a.09", "[:::]"]) {
+      refuses("ALLOWED_HOSTS", { production: true, allowedHosts: [host] });
+    }
+    for (const origin of [
+      "http://localhost", "https://localhost.:8443", "http://app.localhost:5173", "http://127.0.0.1:3000",
+      "http://127.9.9.9", "http://[::1]", "https://[::ffff:7f00:1]", "http://0.0.0.0",
+    ]) {
+      refuses("ALLOWED_ORIGINS", { production: true, allowedHosts: ["app.example.com"], allowedOrigins: [origin] });
+      checkHostPolicy({ allowedOrigins: [origin] });
+    }
+    // Shorthand is not an exact origin, so it is refused in either mode.
+    for (const production of [true, false]) {
+      refuses("ALLOWED_ORIGINS", { production, allowedHosts: ["app.example.com"], allowedOrigins: ["http://127.1"] });
+    }
+    checkHostPolicy({
+      production: true,
+      allowedHosts: ["app.example.com:443", "localhost.example.com", "128.0.0.1", "[2001:db8::1]", "[::ffff:8.8.8.8]"],
+      allowedOrigins: ["https://app.example.com"],
+    });
+  });
+
+  test("production refuses names that resolve to loopback", async () => {
+    const resolves = (...addresses: string[]) => async () => addresses.map((address) => ({ address }));
+    const policy = { production: true, allowedHosts: ["app.example.com:443"] };
+    for (const address of ["127.0.0.1", "127.0.1.1", "::1", "::ffff:127.0.0.1", "0.0.0.0"]) {
+      await assert.rejects(checkHostResolution(policy, resolves("203.0.113.5", address)), /ALLOWED_HOSTS/);
+    }
+    await assert.rejects(
+      checkHostResolution({ production: true, allowedOrigins: ["https://web.example.com"] }, resolves("::1")),
+      /ALLOWED_ORIGINS/,
+    );
+    await checkHostResolution(policy, resolves("203.0.113.5", "2001:db8::1"));
+    await checkHostResolution(policy, () => Promise.reject(new Error("ENOTFOUND")));
+    await checkHostResolution({ ...policy, production: false }, () => assert.fail("looked up outside production"));
   });
 
   test("server, migration and importer startup do not print the connection string", () => {

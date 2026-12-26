@@ -81,26 +81,11 @@ export function ChatPage() {
   const [restricted, setRestricted] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [loading, setLoading] = useState(false);
-  // A question typed on the home page waits here; it is shown, not sent.
-  const [draft, setDraft] = useState(() => {
-    try {
-      return sessionStorage.getItem(GENIE_DRAFT_KEY) ?? "";
-    } catch {
-      return "";
-    }
-  });
+  const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"approval" | "proposal" | "cancellation" | "reconcile" | null>(null);
   const [cardError, setCardError] = useState({ approval: "", proposal: "", cancellation: "", reconcile: "" });
   const [drawer, setDrawer] = useState(false);
-
-  useEffect(() => {
-    try {
-      sessionStorage.removeItem(GENIE_DRAFT_KEY);
-    } catch {
-      /* Nothing to clear. */
-    }
-  }, []);
 
   /** Changes whenever the open conversation changes or the page goes away; late answers for an older one are dropped. */
   const view = useRef(0);
@@ -393,6 +378,29 @@ export function ChatPage() {
       void send(draft);
     }
   };
+
+  // A question asked on the home page is sent once, as a new conversation, then forgotten.
+  // Deferred so that a development remount cancels it instead of aborting the request.
+  useEffect(() => {
+    let question = "";
+    try {
+      question = sessionStorage.getItem(GENIE_DRAFT_KEY) ?? "";
+    } catch {
+      /* No storage, nothing waiting. */
+    }
+    if (!question) return;
+    const timer = setTimeout(() => {
+      try {
+        sessionStorage.removeItem(GENIE_DRAFT_KEY);
+      } catch {
+        /* Sent anyway. */
+      }
+      void send(question);
+    }, 0);
+    return () => clearTimeout(timer);
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sending = phase === "sending";
   const empty = lines.length === 0 && !loading && !approval && !proposal && !cancellation;

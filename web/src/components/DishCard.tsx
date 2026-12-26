@@ -10,7 +10,7 @@ export function DishCard({ entry: { dish, restaurant }, photo }: { entry: DishEn
   return (
     <article className="card dish-card" data-restaurant-id={restaurant.id} data-dish-id={dish.id}>
       <div className="card-media">
-        <FoodImage photo={photo} label={dish.name} caption={restaurant.cuisine} decorative sizes="(min-width: 1100px) 300px, (min-width: 600px) 45vw, 92vw" />
+        <FoodImage photo={photo} label={dish.name} caption={restaurant.cuisine} sizes="(min-width: 1100px) 300px, (min-width: 600px) 45vw, 92vw" />
       </div>
       <div className="card-body">
         <div className="card-title">

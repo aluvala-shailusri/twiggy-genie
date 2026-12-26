@@ -3,7 +3,6 @@ import { transaction } from "../db/pool.js";
 import { AppError } from "../errors.js";
 import { idSchema, placeOrderSchema, previewSchema } from "../validation.js";
 import {
-  applyRestrictions,
   cartEta,
   cartProblems,
   effectiveView,
@@ -11,10 +10,9 @@ import {
   lineView,
   loadLines,
   lockCart,
-  reportingRestrictions,
   resetCart,
+  restrictedTransaction,
   restrictionsOf,
-  tighten,
   totalOf,
   type Cart,
   type Line,
@@ -58,36 +56,32 @@ async function checkout(c: Commerce, client: pg.PoolClient, userId: string, cart
  */
 export async function previewOrder(c: Commerce, userId: string, input: unknown = {}) {
   const { restrictions } = previewSchema.parse(input);
-  await applyRestrictions(c, userId, restrictions);
-  return reportingRestrictions(c, userId, restrictions, () => confirmCart(c, userId, restrictions));
+  return restrictedTransaction(c, userId, restrictions, (client, cart) => confirmCart(c, client, userId, cart));
 }
 
-async function confirmCart(c: Commerce, userId: string, restrictions: unknown) {
-  return transaction(c.db, async (client) => {
-    // Applied again under this lock: an order placed in between would have reset them.
-    const cart = await tighten(client, userId, await lockCart(client, userId), restrictions);
-    const { profile, restaurant, lines, total, eta } = await checkout(c, client, userId, cart);
-    const expiresAt = new Date(c.now().getTime() + c.confirmationTtlMs);
-    const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO order_confirmations
-         (user_id, restaurant_id, cart_version, profile_version, items, total_paise, eta_minutes, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [userId, restaurant.id, cart.version, profile.version, JSON.stringify(snapshot(lines)), total, eta, expiresAt],
-    );
-    const confirmationId = rows[0]!.id;
-    return {
-      effectiveRestrictions: effectiveView(effectiveLimits(profile, restrictionsOf(cart))),
-      confirmationId,
-      previewId: confirmationId,
-      restaurant: { id: restaurant.id, name: restaurant.name },
-      items: lines.map(lineView),
-      total: rupees(total),
-      etaMinutes: eta,
-      address: profile.address,
-      expiresAt,
-      requiresExtraConfirmation: total > HIGH_VALUE_PAISE,
-    };
-  });
+async function confirmCart(c: Commerce, client: pg.PoolClient, userId: string, cart: Cart) {
+  const { profile, restaurant, lines, total, eta } = await checkout(c, client, userId, cart);
+  await c.changeGuard?.(client, "preview");
+  const expiresAt = new Date(c.now().getTime() + c.confirmationTtlMs);
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO order_confirmations
+       (user_id, restaurant_id, cart_version, profile_version, items, total_paise, eta_minutes, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [userId, restaurant.id, cart.version, profile.version, JSON.stringify(snapshot(lines)), total, eta, expiresAt],
+  );
+  const confirmationId = rows[0]!.id;
+  return {
+    effectiveRestrictions: effectiveView(effectiveLimits(profile, restrictionsOf(cart))),
+    confirmationId,
+    previewId: confirmationId,
+    restaurant: { id: restaurant.id, name: restaurant.name },
+    items: lines.map(lineView),
+    total: rupees(total),
+    etaMinutes: eta,
+    address: profile.address,
+    expiresAt,
+    requiresExtraConfirmation: total > HIGH_VALUE_PAISE,
+  };
 }
 
 interface Confirmation {
@@ -134,6 +128,7 @@ export async function placeOrder(c: Commerce, userId: string, input: unknown) {
     const prices = (items: ReturnType<typeof snapshot>) =>
       items.map((item) => `${item.id}:${item.quantity}:${item.price_paise}`).join();
     if (prices(snapshot(lines)) !== prices(confirmation.items)) throw new AppError(409, "CONFIRMATION_STALE");
+    await c.changeGuard?.(client, "order");
 
     const order = await client.query<{ id: string }>(
       `INSERT INTO orders (user_id, confirmation_id, restaurant_id, restaurant_name, status, total_paise,
@@ -241,6 +236,7 @@ export async function listOrders(c: Commerce, userId: string) {
 export async function cancelOrder(c: Commerce, userId: string, orderId: string) {
   const result = await transaction(c.db, async (client) => {
     const { status, now } = await lockAndAdvance(c, client, userId, orderId);
+    await c.guard?.(client);
     // Returned, not thrown, so the status changes recorded above are still committed.
     if (status !== "CANCELLED" && !CANCELLABLE.has(status)) return { refused: status };
     if (status !== "CANCELLED") {

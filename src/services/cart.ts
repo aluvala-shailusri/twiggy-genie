@@ -30,21 +30,26 @@ export interface Cart {
   temp_diets: string[];
   temp_allergens: string[];
   temp_max_total_paise: number | null;
+  /** From the user's food safety policy, which outlives the cart's own restrictions. */
+  policy_diet: string | null;
+  policy_allergens: string[] | null;
 }
 
 export interface Line extends Dish {
   quantity: number;
 }
 
+/** Everything that applies beside the profile: the cart's restrictions and the safety policy. */
 export const restrictionsOf = (cart: Cart | undefined): Restrictions => ({
-  diets: cart?.temp_diets ?? [],
-  allergens: cart?.temp_allergens ?? [],
+  diets: [...(cart?.temp_diets ?? []), ...(cart?.policy_diet ? [cart.policy_diet] : [])],
+  allergens: [...(cart?.temp_allergens ?? []), ...(cart?.policy_allergens ?? [])],
   maxTotalPaise: cart?.temp_max_total_paise ?? null,
 });
 
 async function readCart(db: Queryable, userId: string): Promise<Cart | undefined> {
   const { rows } = await db.query<Cart>(
-    "SELECT restaurant_id, version, temp_diets, temp_allergens, temp_max_total_paise FROM carts WHERE user_id = $1",
+    `SELECT c.restaurant_id, c.version, c.temp_diets, c.temp_allergens, s.diet AS policy_diet,
+            s.allergens AS policy_allergens, c.temp_max_total_paise FROM carts c LEFT JOIN safety_policies s ON s.user_id = c.user_id WHERE c.user_id = $1`,
     [userId],
   );
   return rows[0];
@@ -80,7 +85,9 @@ export async function tighten(client: pg.PoolClient, userId: string, cart: Cart,
     maxTotal = Math.min(...caps);
   }
   const next = { ...cart, temp_diets: diets, temp_allergens: allergens, temp_max_total_paise: maxTotal };
-  if (JSON.stringify(restrictionsOf(next)) === JSON.stringify(restrictionsOf(cart))) return cart;
+  // Compared as stored: a restriction the policy also holds must still be saved on the cart.
+  const own = (value: Cart) => JSON.stringify([value.temp_diets, value.temp_allergens, value.temp_max_total_paise]);
+  if (own(next) === own(cart)) return cart;
 
   await client.query(
     "UPDATE carts SET temp_diets = $2, temp_allergens = $3, temp_max_total_paise = $4 WHERE user_id = $1",
@@ -88,12 +95,6 @@ export async function tighten(client: pg.PoolClient, userId: string, cart: Cart,
   );
   await bumpCart(client, userId);
   return { ...next, version: cart.version + 1 };
-}
-
-/** Saves restrictions in their own transaction, so a later refusal cannot undo them. */
-export async function applyRestrictions(c: Commerce, userId: string, input: unknown) {
-  if (input === undefined) return;
-  await transaction(c.db, async (client) => tighten(client, userId, await lockCart(client, userId), input));
 }
 
 export async function loadLines(db: Queryable, userId: string, lock = false): Promise<Line[]> {
@@ -170,33 +171,46 @@ function ignoredRestrictions(requested: z.infer<typeof restrictionsSchema>, effe
   return ignored;
 }
 
+type EffectiveView = ReturnType<typeof effectiveView>;
+
 /**
- * Runs a request that may carry restrictions and, when it does, states on success and on
- * refusal alike what is in force and which requested values were ignored.
+ * Saves a request's restrictions and runs its work in one transaction. A business refusal
+ * (`AppError`) undoes the work but keeps the restrictions, so they keep applying. Any other
+ * failure undoes both. When restrictions were sent, success and refusal alike state what is in
+ * force and which requested values were ignored.
  */
-export async function reportingRestrictions<T extends { effectiveRestrictions: ReturnType<typeof effectiveView> }>(
+export async function restrictedTransaction<T extends { effectiveRestrictions: EffectiveView }>(
   c: Commerce,
   userId: string,
   requested: z.infer<typeof restrictionsSchema> | undefined,
-  work: () => Promise<T>,
+  work: (client: pg.PoolClient, cart: Cart) => Promise<T>,
+  /** Keeps catalog imports and profile edits out until the transaction ends. */
+  holdCatalog = false,
 ) {
-  const report = (effective: ReturnType<typeof effectiveView>) => {
-    return {
-      effectiveRestrictions: effective,
-      ...(requested ? { ignoredRestrictions: ignoredRestrictions(requested, effective) } : {}),
-    };
-  };
-  try {
-    const result = await work();
-    return { ...result, ...report(result.effectiveRestrictions) };
-  } catch (error) {
-    if (!requested || !(error instanceof AppError)) throw error;
-    const effective = await transaction(c.db, async (client) => {
-      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-      return effectiveView(effectiveLimits(await loadProfile(client, userId), await loadRestrictions(client, userId)));
-    });
-    throw new AppError(error.status, error.code, { ...error.details, ...report(effective) });
-  }
+  const report = (effective: EffectiveView) => ({
+    effectiveRestrictions: effective,
+    ...(requested ? { ignoredRestrictions: ignoredRestrictions(requested, effective) } : {}),
+  });
+  const outcome = await transaction(c.db, async (client) => {
+    if (holdCatalog) await client.query("SELECT pg_advisory_xact_lock_shared(724002)");
+    const locked = await lockCart(client, userId);
+    // After the cart lock: anything else that takes it sees this change either done or refused.
+    await c.guard?.(client);
+    const cart = await tighten(client, userId, locked, requested);
+    await client.query("SAVEPOINT restrictions_saved");
+    try {
+      const result = await work(client, cart);
+      return { result: { ...result, ...report(result.effectiveRestrictions) } };
+    } catch (error) {
+      if (!requested || !(error instanceof AppError)) throw error;
+      await client.query("ROLLBACK TO SAVEPOINT restrictions_saved");
+      const limits = effectiveLimits(await loadProfile(client, userId), await loadRestrictions(client, userId));
+      // Returned, not thrown, so that the restrictions are committed.
+      return { refusal: new AppError(error.status, error.code, { ...error.details, ...report(effectiveView(limits)) }) };
+    }
+  });
+  if (outcome.refusal) throw outcome.refusal;
+  return outcome.result;
 }
 
 export async function viewCart(c: Commerce, userId: string) {
@@ -204,6 +218,12 @@ export async function viewCart(c: Commerce, userId: string) {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     return readCartView(c, client, userId);
   });
+}
+
+/** The cart and its version, for confirming that a user reviewed exactly this one. */
+export async function cartSnapshot(c: Commerce, client: pg.PoolClient, userId: string) {
+  const { version } = await lockCart(client, userId);
+  return { version, view: await readCartView(c, client, userId) };
 }
 
 async function readCartView(c: Commerce, client: pg.PoolClient, userId: string) {
@@ -240,66 +260,69 @@ async function readCartView(c: Commerce, client: pg.PoolClient, userId: string) 
  */
 export async function addToCart(c: Commerce, userId: string, input: unknown) {
   const request = addToCartSchema.parse(input);
-  await applyRestrictions(c, userId, request.restrictions);
-  return reportingRestrictions(c, userId, request.restrictions, () => changeLine(c, userId, request));
+  const work = (client: pg.PoolClient, cart: Cart) => changeLine(c, client, userId, cart, request);
+  return restrictedTransaction(c, userId, request.restrictions, work, true);
 }
 
-async function changeLine(c: Commerce, userId: string, request: z.infer<typeof addToCartSchema>) {
-  return transaction(c.db, async (client) => {
-    // Keep catalog imports and profile edits out of the mutation and its response.
-    await client.query("SELECT pg_advisory_xact_lock_shared(724002)");
-    // Applied again under this lock: an order placed in between would have reset them.
-    const cart = await tighten(client, userId, await lockCart(client, userId), request.restrictions);
-    const profile = await loadProfile(client, userId, true);
-    const lines = await loadLines(client, userId);
-    const current = lines.find((line) => line.id === request.dishId);
-    const before = current?.quantity ?? 0;
-    const after = request.setQuantity ?? before + request.quantity!;
+async function changeLine(
+  c: Commerce,
+  client: pg.PoolClient,
+  userId: string,
+  cart: Cart,
+  request: z.infer<typeof addToCartSchema>,
+) {
+  const profile = await loadProfile(client, userId, true);
+  const lines = await loadLines(client, userId);
+  const current = lines.find((line) => line.id === request.dishId);
+  const before = current?.quantity ?? 0;
+  const after = request.setQuantity ?? before + request.quantity!;
 
-    const { rows } = await client.query<Dish>("SELECT * FROM dishes WHERE id = $1", [request.dishId]);
-    const dish = rows[0];
-    if (!dish) throw new AppError(404, "NOT_FOUND");
-    if (after === before) return readCartView(c, client, userId);
-    if (after > MAX_LINE_QUANTITY) throw new AppError(422, "INVALID_QUANTITY", { max: MAX_LINE_QUANTITY });
+  const { rows } = await client.query<Dish>("SELECT * FROM dishes WHERE id = $1", [request.dishId]);
+  const dish = rows[0];
+  if (!dish) throw new AppError(404, "NOT_FOUND");
+  if (after === before) return readCartView(c, client, userId);
+  if (after > MAX_LINE_QUANTITY) throw new AppError(422, "INVALID_QUANTITY", { max: MAX_LINE_QUANTITY });
 
-    let kept = lines.filter((line) => line.id !== dish.id);
-    if (after > before) {
-      if (lines.some((line) => line.restaurant_id !== cart.restaurant_id) && !request.replaceCart) {
-        throw new AppError(409, "CART_STALE");
-      }
-      const limits = effectiveLimits(profile, restrictionsOf(cart));
-      const restaurant = await findRestaurant(client, dish.restaurant_id);
-      const home = await deliveryPoint(client, profile);
-      const switching = lines.length > 0 && (cart.restaurant_id !== dish.restaurant_id ||
-        lines.some((line) => line.restaurant_id !== cart.restaurant_id));
-      // Judged on the dish being added; problems with other lines surface at preview.
-      const added: Line = { ...dish, quantity: after };
-      const problem = cartProblems(profile, limits, restaurant, home, [added]).find((p) => p.code !== "BUDGET_EXCEEDED");
-      if (problem) throw new AppError(problem.code === "PROFILE_INCOMPLETE" ? 422 : 409, problem.code, problem.details);
-      if (switching && !request.replaceCart) {
-        throw new AppError(409, "DIFFERENT_RESTAURANT", { restaurantId: cart.restaurant_id });
-      }
-      if (switching) kept = [];
-      const total = totalOf([...kept, added]);
-      if (limits.maxTotalPaise !== null && total > limits.maxTotalPaise) {
-        throw new AppError(409, "BUDGET_EXCEEDED", { total: rupees(total), budget: rupees(limits.maxTotalPaise) });
-      }
-      if (switching) await client.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
-      await client.query(
-        `INSERT INTO cart_items (user_id, dish_id, quantity) VALUES ($1, $2, $3)
-         ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
-        [userId, dish.id, after],
-      );
-      await client.query("UPDATE carts SET restaurant_id = $2 WHERE user_id = $1", [userId, dish.restaurant_id]);
-    } else if (after === 0) {
-      await client.query("DELETE FROM cart_items WHERE user_id = $1 AND dish_id = $2", [userId, dish.id]);
-      if (!kept.length) await client.query("UPDATE carts SET restaurant_id = NULL WHERE user_id = $1", [userId]);
-    } else {
-      await client.query("UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2", [userId, dish.id, after]);
+  let kept = lines.filter((line) => line.id !== dish.id);
+  if (after > before) {
+    if (lines.some((line) => line.restaurant_id !== cart.restaurant_id) && !request.replaceCart) {
+      throw new AppError(409, "CART_STALE");
     }
-    await bumpCart(client, userId);
-    return readCartView(c, client, userId);
-  });
+    const limits = effectiveLimits(profile, restrictionsOf(cart));
+    const restaurant = await findRestaurant(client, dish.restaurant_id);
+    const home = await deliveryPoint(client, profile);
+    const switching = lines.length > 0 && (cart.restaurant_id !== dish.restaurant_id ||
+      lines.some((line) => line.restaurant_id !== cart.restaurant_id));
+    // Judged on the dish being added; problems with other lines surface at preview.
+    const added: Line = { ...dish, quantity: after };
+    const problem = cartProblems(profile, limits, restaurant, home, [added]).find((p) => p.code !== "BUDGET_EXCEEDED");
+    if (problem) throw new AppError(problem.code === "PROFILE_INCOMPLETE" ? 422 : 409, problem.code, problem.details);
+    if (switching && !request.replaceCart) {
+      throw new AppError(409, "DIFFERENT_RESTAURANT", { restaurantId: cart.restaurant_id });
+    }
+    if (switching) kept = [];
+    const total = totalOf([...kept, added]);
+    if (limits.maxTotalPaise !== null && total > limits.maxTotalPaise) {
+      throw new AppError(409, "BUDGET_EXCEEDED", { total: rupees(total), budget: rupees(limits.maxTotalPaise) });
+    }
+    await c.changeGuard?.(client, "increase");
+    if (switching) await client.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
+    await client.query(
+      `INSERT INTO cart_items (user_id, dish_id, quantity) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = EXCLUDED.quantity`,
+      [userId, dish.id, after],
+    );
+    await client.query("UPDATE carts SET restaurant_id = $2 WHERE user_id = $1", [userId, dish.restaurant_id]);
+  } else if (after === 0) {
+    await c.changeGuard?.(client, "reduce");
+    await client.query("DELETE FROM cart_items WHERE user_id = $1 AND dish_id = $2", [userId, dish.id]);
+    if (!kept.length) await client.query("UPDATE carts SET restaurant_id = NULL WHERE user_id = $1", [userId]);
+  } else {
+    await c.changeGuard?.(client, "reduce");
+    await client.query("UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2", [userId, dish.id, after]);
+  }
+  await bumpCart(client, userId);
+  return readCartView(c, client, userId);
 }
 
 /** Empties a locked cart and ends its restrictions. */

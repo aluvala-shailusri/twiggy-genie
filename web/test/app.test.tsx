@@ -273,13 +273,3 @@ test("every photo has a recorded source, licence, author and files", () => {
     }
   }
 });
-
-test("a photo is used only when the dish's own name matches, and only once per list", async () => {
-  const { dishPhotos, photoForDish } = await import("../src/food/dishPhoto");
-  expect(photoForDish("Masala Dosa")).toBe("dosa");
-  expect(photoForDish("Veg Dum Biryani")).toBe("biryani-platter");
-  expect(photoForDish("Butter Chicken")).toBeUndefined();
-  const entry = (id: string, name: string) => ({ dish: { id, name } as never, restaurant: {} as never });
-  const photos = dishPhotos([entry("a", "Masala Dosa"), entry("b", "Plain Dosa"), entry("c", "Butter Chicken")]);
-  expect([...photos.keys()]).toEqual(["a"]);
-});

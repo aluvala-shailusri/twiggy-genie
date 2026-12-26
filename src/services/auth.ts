@@ -127,6 +127,16 @@ export async function findMcpTokenUser(db: Queryable, token: string): Promise<st
   return rows[0]?.user_id;
 }
 
+/** The evaluation user an active token belongs to. Undefined for a web user's token. */
+export async function findEvalTokenUser(db: Queryable, token: string): Promise<string | undefined> {
+  const { rows } = await db.query<{ user_id: string }>(
+    `SELECT t.user_id FROM mcp_tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.hashed_token = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.source = 'eval'`,
+    [hashToken(token)],
+  );
+  return rows[0]?.user_id;
+}
+
 export async function createEvalUser(
   db: Db,
   profile: { diet: string; allergens: string[]; city: string; budgetPaise: number | null },

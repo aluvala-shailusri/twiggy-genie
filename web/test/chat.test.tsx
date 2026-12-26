@@ -308,3 +308,24 @@ test("switching to another conversation drops the first one's pending decision a
   await screen.findByText("Nothing pending here.");
   expect(screen.queryByRole("region", { name: "Order approval" })).toBeNull();
 });
+
+test("a question asked on the home page is sent once, as soon as Genie opens, and then forgotten", async () => {
+  const g = genie({ list: [{ id: C1, preview: "older" }], conversations: { [C1]: conversation(C1) } });
+  sessionStorage.setItem("twiggy-genie-draft", "find biryani");
+  await open();
+  await waitFor(() => expect(g.of("POST", /\/messages$/)).toHaveLength(1));
+  expect(g.of("POST", /\/messages$/)[0]!.body.message).toBe("find biryani");
+  expect(sessionStorage.getItem("twiggy-genie-draft")).toBeNull();
+  // No second send, and nothing placed: only the existing confirmation flow can do that.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(g.of("POST", /\/messages$/)).toHaveLength(1);
+  expect(g.of("POST", /\/approvals\//)).toHaveLength(0);
+});
+
+test("with nothing waiting, opening Genie sends nothing", async () => {
+  const g = genie();
+  sessionStorage.removeItem("twiggy-genie-draft");
+  await open();
+  await screen.findByRole("heading", { name: "What are you hungry for?" });
+  expect(g.of("POST", /\/messages$/)).toHaveLength(0);
+});

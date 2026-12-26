@@ -3,7 +3,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import express from "express";
-import { after, before, beforeEach, describe, test } from "node:test";
+import { after, before, beforeEach, describe, test, type TestContext } from "node:test";
 import { importDataset } from "../src/db/seed.js";
 import { AppError } from "../src/errors.js";
 import { userLimiter } from "../src/middleware/security.js";
@@ -13,7 +13,7 @@ import { searchRestaurants } from "../src/services/catalog.js";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "../src/services/orders.js";
 import { commerce, distanceKm, etaMinutes } from "../src/services/policy.js";
 import { fixtures, INJECTION, writeDataset } from "./fixtures.js";
-import { serve, startDatabase } from "./helpers.js";
+import { connectThrough, serve, startDatabase, within } from "./helpers.js";
 
 const generous = { windowMs: 60_000, limit: 10_000 };
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
@@ -751,28 +751,26 @@ describe("M2 commerce against PostgreSQL", () => {
    * A pool whose transaction stops just after the `occurrence`th query containing `sql`,
    * until `resume` is called.
    */
-  function pausingAfter(sql: string, occurrence: number) {
+  function pausingAfter(t: TestContext, sql: string, occurrence: number) {
     let seen = 0;
     let reached!: () => void;
     let resume!: () => void;
     const paused = new Promise<void>((resolve) => (reached = resolve));
     const resumed = new Promise<void>((resolve) => (resume = resolve));
+    // A held client would keep the pool from closing, however the test ends.
+    t.after(() => resume());
     const db = {
       query: database.db.query.bind(database.db),
-      async connect() {
-        const client = await database.db.connect();
-        return {
-          release: () => client.release(),
-          async query(text: string, values?: unknown[]) {
-            const result = await client.query(text, values);
-            if (text.includes(sql) && ++seen === occurrence) {
-              reached();
-              await resumed;
-            }
-            return result;
-          },
-        };
-      },
+      connect: connectThrough(database.db, (client) => ({
+        async query(text: string, values?: unknown[]) {
+          const result = await client.query(text, values);
+          if (text.includes(sql) && ++seen === occurrence) {
+            reached();
+            await resumed;
+          }
+          return result;
+        },
+      })),
     } as unknown as typeof database.db;
     return { db, paused, resume };
   }
@@ -814,7 +812,10 @@ describe("M2 commerce against PostgreSQL", () => {
     const user = await shopper();
     // Each dish is only ever added with its own limits, so a cart holding it must show them.
     const limits = { D0001: { allergen: "egg", maxTotal: 900 }, D0007: { allergen: "peanut", maxTotal: 800 } };
-    const add = (dishId: keyof typeof limits) => user.add(dishId, 1, {
+    // Set, not added: a line left by the last round must not double past the other dish's budget.
+    const add = (dishId: keyof typeof limits) => user.post("/cart/items", {
+      dishId,
+      setQuantity: 1,
       replaceCart: true,
       restrictions: { allergens: [limits[dishId].allergen], maxTotal: limits[dishId].maxTotal },
     });
@@ -837,38 +838,41 @@ describe("M2 commerce against PostgreSQL", () => {
     }
   });
 
-  test("a cart read overlapping a commit returns items and restrictions from before it", async () => {
+  test("a cart read overlapping a commit returns items and restrictions from before it", async (t) => {
     const user = await shopper();
     const shop = commerce(database.db, settings);
     await addToCart(shop, user.id, { dishId: "D0001", quantity: 1 });
     // Stop the reader between reading the restrictions and reading the items.
-    const gate = pausingAfter(CART_READ, 1);
+    const gate = pausingAfter(t, CART_READ, 1);
     const reading = viewCart(commerce(gate.db, settings), user.id);
+    let writing: ReturnType<typeof addToCart> | undefined;
     try {
-      await gate.paused;
-      const written = await addToCart(shop, user.id, jainAdd);
-      assert.deepEqual(snapshotOf(written), jainSnapshot);
+      await within(gate.paused, "the read to pause");
+      writing = addToCart(shop, user.id, jainAdd);
+      assert.deepEqual(snapshotOf(await within(writing, "the write during the read")), jainSnapshot);
     } finally {
       gate.resume();
+      await Promise.allSettled([reading, writing]);
     }
     assert.deepEqual(snapshotOf(await reading), unrestricted([["D0001", 1]]));
     assert.deepEqual(snapshotOf(await viewCart(shop, user.id)), jainSnapshot);
   });
 
-  test("a cart change responds with its own state while another change waits", async () => {
+  test("a cart change responds with its own state while another change waits", async (t) => {
     const user = await shopper();
     const shop = commerce(database.db, settings);
     await addToCart(shop, user.id, { dishId: "D0001", quantity: 1 });
-    // Cart reads: saving the restrictions, locking for the change, then building the response.
-    const gate = pausingAfter(CART_READ, 3);
+    // Cart reads: locking for the change, then building the response.
+    const gate = pausingAfter(t, CART_READ, 2);
     const adding = addToCart(commerce(gate.db, settings), user.id, jainAdd);
     let clearing: Promise<void> | undefined;
     try {
-      await gate.paused;
+      await within(gate.paused, "the change to pause");
       clearing = clearCart(shop, user.id);
       await lockWaiters(1);
     } finally {
       gate.resume();
+      await Promise.allSettled([adding, clearing]);
     }
     assert.deepEqual(snapshotOf(await adding), jainSnapshot);
     await clearing;
@@ -1015,21 +1019,30 @@ describe("M2 commerce against PostgreSQL", () => {
         };
         const second = first === "cancel" ? "track" : "cancel";
         const holder = await database.db.connect();
-        let pending: Promise<PromiseSettledResult<Awaited<ReturnType<typeof trackOrder>>>[]>;
+        const started: ReturnType<typeof trackOrder>[] = [];
+        /** Handled at once, so that a failure before they are awaited is not unhandled. */
+        const start = (operation: keyof typeof run) => {
+          const running = run[operation]();
+          running.catch(() => {});
+          started.push(running);
+        };
         try {
           await holder.query("BEGIN");
           await holder.query("SELECT 1 FROM orders WHERE id = $1 FOR UPDATE", [orderId]);
-          const earlier = run[first]();
+          start(first);
           await lockWaiters(1);
-          const later = run[second]();
-          pending = Promise.allSettled([earlier, later]);
+          start(second);
           await lockWaiters(2);
           current = dispatch + offset;
         } finally {
-          await holder.query("ROLLBACK");
-          holder.release();
+          // Released either way; a client whose rollback failed is destroyed, which frees the lock.
+          await holder.query("ROLLBACK").then(
+            () => holder.release(),
+            () => holder.release(true),
+          );
+          await Promise.allSettled(started);
         }
-        const settled = await pending;
+        const settled = await Promise.allSettled(started);
         const outcome = { [first]: settled[0]!, [second]: settled[1]! };
         const tracked = outcome.track!;
         const cancelled = outcome.cancel!;

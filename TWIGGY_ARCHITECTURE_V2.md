@@ -4,7 +4,9 @@ Deadline: 27 December 2026, 11:59 PM IST. Internal target: submittable 26 Decemb
 Supersedes the earlier draft. Requirement numbering (M1-M6) follows the current brief.
 
 **Implementation status:** M1 and M2 are implemented (auth, tokens, dataset import, catalog, cart,
-orders). MCP tools, Genie and evaluation are design only. Nothing here has been deployed or is claimed
+orders), and all eight MCP tools (`search_restaurants`, `get_menu`, `view_cart`, `add_to_cart`,
+`preview_order`, `place_order`, `track_order`, `cancel_order`). Genie's backend is implemented (section 6a); its UI and
+evaluation are design only. Nothing here has been deployed or is claimed
 to be production-ready.
 
 ## 1. Dataset findings (twiggy_genie_v1)
@@ -52,8 +54,8 @@ MCP clients ──> /mcp     Streamable HTTP, bearer token
   request/response objects, so UI, API and MCP share one process without adapters.
 - **No frontend framework or bundler:** plain HTML/CSS/JS served as static files.
 - **Libraries:** `@modelcontextprotocol/sdk`, `zod`, `pg` with SQL migrations. Passwords are hashed with Argon2id (`@node-rs/argon2`; 19 MiB, 2 iterations, 1 lane).
-- **LLM:** cheap tool-calling model, chosen by `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`.
-- **Genie:** server-side agent loop using the same eight tool definitions and handlers as `/mcp`.
+- **LLM:** Gemini through `@google/genai`, chosen by `GEMINI_MODEL` and `GEMINI_API_KEY`.
+- **Genie:** server-side agent loop that is an MCP client of this application's own MCP router (section 6a).
 - MCP runs stateless (a new transport per request), authenticated on every call.
 
 ## 3. Project structure
@@ -63,8 +65,8 @@ src/
   server.ts, app.ts
   routes/      api.ts, mcp.ts
   services/    auth, profile, catalog, cart, orders, policy
-  tools/       eight tool schemas + handlers, shared by MCP and Genie   (later)
-  agent/       LLM adapter and chat loop   (later)
+  tools/       tool schemas + handlers, shared by MCP and Genie
+  agent/       Gemini adapter, MCP client, turn loop, approvals, state
   db/          pool, migration runner, dataset import
 migrations/    numbered SQL files
 public/        UI
@@ -76,7 +78,7 @@ twiggy_genie_v1/   official dataset, local only (not committed)
 ## 4. Database entities
 
 Money is integer paise internally; APIs take and return rupees. Dataset IDs are primary keys.
-`migrations/001_init.sql`, `002_commerce.sql` and `003_order_simulation_speed.sql`; row level security on every table, no policies.
+`migrations/001_init.sql`, `002_commerce.sql`, `003_order_simulation_speed.sql` and `004_agent.sql`; row level security on every table, no policies.
 
 | Table | Key fields |
 |---|---|
@@ -92,6 +94,8 @@ Money is integer paise internally; APIs take and return rupees. Dataset IDs are 
 | orders | id, user_id, confirmation_id (unique), restaurant, status, total_paise, eta_minutes, address, city, lat, lng, simulation_speed, placed_at |
 | order_items | order_id, dish_id, name, diet facts, allergens, quantity, unit_price_paise (updates refused) |
 | order_status_events | order_id, status, occurred_at |
+| agent_conversations | id, user_id, turns, known_ids, message_ids, token totals, turn lease |
+| agent_approvals | id, conversation_id, user_id, confirmation_id (unique), preview, requires_second, state, challenge, expires_at, order_id |
 
 Status is stored with an event per step: `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY ->
 DELIVERED`, or `CANCELLED`. The steps divide the order's ETA evenly (configurable simulation speed,
@@ -101,22 +105,43 @@ default real time, saved per order). Due steps are recorded when an order is rea
 
 Identity comes only from the bearer token. Inputs are Zod-validated. The shared services for search,
 cart, preview and placement **reject** unknown fields (`INVALID_INPUT`), including inside
-`restrictions`. MCP is not built yet: M3 must verify that its tool layer passes unknown arguments on
-to the services rather than dropping them. The web-only signup, login, MCP-token and
+`restrictions`. The MCP tool layer refuses unknown arguments the same way. The web-only signup, login, MCP-token and
 `/api/eval/token` bodies **ignore** unknown fields.
 `restrictions` = optional `{diet?, allergens?, maxTotal?}`, tighten-only, stored on the cart. Responses
 state `effectiveRestrictions`, and `ignoredRestrictions` for requested values that had no effect.
 
 | Tool | Input | Output | Main errors |
 |---|---|---|---|
-| search_restaurants | query?, cuisine?, diet?, spice?, maxDishPrice?, maxEtaMinutes?, minRating?, limit?, restrictions? | restaurants with id, name, cuisine, rating, isOpen, etaMinutes, matching dishes | INVALID_INPUT |
+| search_restaurants | q?, city?, cuisine?, diet?, spice?, maxDishPrice?, maxEtaMinutes?, minRating?, limit? | restaurants with id, name, cuisine, rating, isOpen, etaMinutes, matching dishes | INVALID_INPUT |
 | get_menu | restaurantId | restaurant, dishes with id, price, facts, eligible, blockedReasons | NOT_FOUND |
 | add_to_cart | dishId, one of quantity (added) or setQuantity (absolute; 0 removes), replaceCart?, restrictions? | cart | INVALID_QUANTITY, ALLERGEN_BLOCKED, DIET_BLOCKED, BUDGET_EXCEEDED, RESTAURANT_CLOSED, DIFFERENT_RESTAURANT |
 | view_cart | none | items, total, etaMinutes, budget, warnings | |
 | preview_order | restrictions? | confirmationId, previewId (alias), items, total, etaMinutes, expiresAt, requiresExtraConfirmation | EMPTY_CART, policy errors |
-| place_order | confirmationId | orderId, status, total, etaMinutes | NOT_FOUND, CONFIRMATION_USED, CONFIRMATION_EXPIRED, CONFIRMATION_STALE, policy errors |
-| track_order | orderId | status, timeline, etaMinutes | NOT_FOUND |
-| cancel_order | orderId | status | NOT_FOUND, NOT_CANCELLABLE |
+| place_order | confirmationId | orderId, status, items, total, etaMinutes, address, timeline | NOT_FOUND, CONFIRMATION_USED, CONFIRMATION_EXPIRED, CONFIRMATION_STALE, policy errors |
+| track_order | orderId | as place_order | NOT_FOUND |
+| cancel_order | orderId | as place_order | NOT_FOUND, NOT_CANCELLABLE |
+
+All eight are built. `search_restaurants`, `get_menu` and `view_cart` only read, so
+`search_restaurants` takes no `restrictions` over MCP (the service does); saved profile and cart limits
+still apply. Refusals are tool results with `isError` and the REST error code.
+
+- `add_to_cart`: `quantity` (1-50) adds and is not idempotent; `setQuantity` (0-50) is absolute. No
+  idempotency key: `setQuantity` and `view_cart` already allow a safe retry. `replaceCart` is destructive.
+  Restrictions are saved even if the change is refused, in the same transaction as the change: an
+  unexpected failure saves neither.
+- Restrictions end on placement or `DELETE /api/cart`, which also accepts an evaluation user's bearer
+  token (they have no login). It is not a tool.
+- `preview_order`: stores a 10-minute confirmation bound to the cart and profile versions, prices and ETA.
+  Single use is enforced at placement. Needs a city, not a street address. `requiresExtraConfirmation`
+  is total above INR 2000; exactly 2000 is not.
+- `place_order`: creates the order in one transaction (section 6). After a lost response, repeating it
+  returns `CONFIRMATION_USED` with the order ID. It takes no approval argument.
+- `track_order`: progress is simulated at the speed saved with the order; due steps are recorded on read.
+- `cancel_order`: allowed before `OUT_FOR_DELIVERY`; the order row is locked, and repeating it changes
+  nothing. No payments, so no refunds.
+- Limitation: no tool lists orders.
+
+See README, "MCP endpoint", for the full argument schemas.
 
 Exact argument spellings (e.g. `dishId`) are to be checked against the official brief.
 
@@ -159,10 +184,41 @@ The cart row is locked first, so one user's cart changes and placements run one 
 
 No approval-only endpoint, no APPROVAL_REQUIRED error, no client-supplied approval argument, no
 evaluation bypass. M2 returns `requiresExtraConfirmation` (total above INR 2000) and does not block.
-Genie asks for an explicit "yes" before calling `place_order`, and a second one when the total is
-strictly above INR 2000. The server-side agent loop enforces both by checking the user's own
-replies before it lets Genie's `place_order` call through.
+Genie does not treat chat replies as consent. Its approval is a separate authenticated request, once, or twice
+when the total is strictly above INR 2000 (section 6a).
 External MCP clients are responsible for obtaining their own human confirmation.
+
+**Trust boundary:** a preview is not permission to order. The server authenticates a token, not a person:
+it cannot verify that anyone saw or approved a preview, and an MCP client can call tools with no human
+involved. Human confirmation is enforced only by the agent loop in front of the tools. The agent must
+get explicit consent before ordering, and an additional explicit approval above INR 2000 (not at
+exactly 2000).
+
+## 6a. Genie
+
+```
+message -> turn loop <-> Gemini            (7 tools; no place_order)
+                |  MCP client, private loopback listener, one-use in-memory token per user
+                v
+           MCP router -> services -> PostgreSQL
+approval request -> approval controller -> place_order (same MCP path)
+```
+
+- **State** is server-owned: history (whole turns, so calls and results stay paired) and approvals.
+- **Approval states:** `PENDING -> (AWAITING_SECOND ->) PLACING -> PLACED | FAILED | UNCERTAIN`; also
+  `REJECTED`, `SUPERSEDED`, `EXPIRED`. A partial unique index allows one open approval per user. Each
+  transition is a conditional update on state and challenge. The challenge changes between the two steps.
+- **Recovery** repeats only the same `confirmationId`, so the shop's single-use rule bounds it to one order.
+- **Untrusted text:** restaurant descriptions are removed from what the model and client receive. Dish and
+  restaurant names remain, and nothing they say can reach `place_order`.
+- **Streaming:** server-sent events; endpoints, events and limits are in the README, "Chat assistant".
+- **Why not the in-process tool handlers:** going through MCP keeps one contract, one set of validation and
+  one authentication path.
+
+**Food safety policy (M4).** One `safety_policies` row per user holds diet and allergen exclusions, unsupported and
+unresolved requirements. It is written under the cart row lock and read by the shop inside every cart change,
+preview and order, so it applies across conversations and routes. The assistant is additionally held while a
+requirement is open, and records each operation ID in the changing transaction. See README, Food safety.
 
 ## 7. Security boundaries
 
@@ -173,7 +229,14 @@ External MCP clients are responsible for obtaining their own human confirmation.
 - No MCP tool edits the profile or address.
 - Every query is scoped to the authenticated user; other users' records return NOT_FOUND.
 - Implemented in M1: `Origin` check on cookie-authenticated writes, 16 kB JSON body limit, rate limits
-  on signup, login and eval-token, rejection of NUL characters. `Origin` check on `/mcp`: M3.
+  on signup, login and eval-token, rejection of NUL characters.
+- `/mcp` transport (M3; eight tools): stateless, `POST` only, JSON responses, no batches, 16 kB
+  bodies. `Host` must be in `ALLOWED_HOSTS` (required in production; loopback only outside it,
+  and production refuses to start on a listed loopback or unspecified address or a name resolving to one). A request
+  with an `Origin` needs it in `ALLOWED_ORIGINS`; one without passes. Bearer token on every request.
+  300 requests a minute per user (all tokens together), 100 rejected tokens a minute per address.
+  `X-Forwarded-Host` is ignored; `TRUST_PROXY` only sets the client address. No CORS. See README,
+  "MCP endpoint".
 - Commerce REST routes: 300 requests per minute per user, in memory (M2).
 - Database TLS: remote hosts are always verified (certificate and host name; Supabase against its CA).
   Connection-string options other than a non-weakening `sslmode` are refused.
@@ -212,7 +275,8 @@ Schedule: 24 Dec M1-M2; 25 Dec M3-M4 and first deploy; 26 Dec M5-M6, deploy, doc
    Dosa Junction 7 and contains an injection).
 4. Resolved: `open_hours` does not block orders.
 5. Travel speed is not specified. M2 uses 20 km/h, configurable.
-6. LLM provider, model, API key and spending limit.
+6. LLM: Gemini `gemini-3.8-flash`. Its latency (68-159 s a request on 25 December 2026) threatens M4 and M6;
+   the project's billing tier and quota are unverified.
 7. Hosting platform and PostgreSQL provider. No local PostgreSQL or Docker is installed.
 8. Whether the dataset may be republished. It is kept out of the repository until confirmed; the
    hosted database can be seeded from a developer machine.

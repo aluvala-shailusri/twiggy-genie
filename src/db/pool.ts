@@ -84,16 +84,36 @@ export function createPool(connectionString: string): Db {
 }
 
 export async function transaction<T>(db: Db, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await db.connect();
+  // Set when the client is broken or may still be inside a transaction, so it must not be reused.
+  let discard = false;
+  // Stays on for the whole checkout: one lost connection can report more than one error.
+  const onError = (error: Error) => {
+    discard = true;
+    console.error("Database connection error:", describeError(error));
+  };
+  // The pool drops its own listener at checkout. The callback form of connect() lets ours
+  // replace it in the same turn; after `await db.connect()` an error could arrive first.
+  const client = await new Promise<pg.PoolClient>((resolve, reject) => {
+    db.connect((error, client) => {
+      if (!client) return reject(error);
+      client.on("error", onError);
+      resolve(client);
+    });
+  });
   try {
     await client.query("BEGIN");
     const result = await work(client);
-    await client.query("COMMIT");
+    // PostgreSQL answers the COMMIT of an aborted transaction with ROLLBACK, not an error.
+    const { command } = await client.query("COMMIT");
+    if (command !== "COMMIT") throw new Error("Transaction was rolled back instead of committed");
     return result;
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
+    await client.query("ROLLBACK").catch(() => {
+      discard = true;
+    });
     throw error;
   } finally {
-    client.release();
+    client.removeListener("error", onError);
+    client.release(discard);
   }
 }

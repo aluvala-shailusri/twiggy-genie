@@ -23,6 +23,17 @@ export const DEFAULT_SETTINGS: CommerceSettings = {
 
 export interface Commerce extends CommerceSettings {
   db: Db;
+  /**
+   * Set for calls made on someone's behalf whose authority can end, such as one chat turn. Runs
+   * inside the changing transaction and throws to stop the change. Whatever it locks stays locked
+   * until the commit, so the authority cannot end in between.
+   */
+  guard?: (client: pg.PoolClient) => Promise<void>;
+  /**
+   * Set for work the chat assistant does. Runs inside the transaction, just before the shop writes
+   * a cart line, a confirmation or an order, and throws to stop it.
+   */
+  changeGuard?: (client: pg.PoolClient, change: "increase" | "reduce" | "preview" | "order") => Promise<void>;
 }
 
 export const commerce = (db: Db, settings: Partial<CommerceSettings> = {}): Commerce => ({

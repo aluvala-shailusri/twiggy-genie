@@ -20,7 +20,14 @@ function searchInput(query: Request["query"]) {
 }
 
 /** Cart, catalog and order routes. Each one only calls a shared service. */
-export function commerceRoutes(router: Router, shop: Commerce, session: RequestHandler, limit: RequestHandler) {
+export function commerceRoutes(
+  router: Router,
+  shop: Commerce,
+  session: RequestHandler,
+  /** For the one route that evaluation users need too: their only way to end cart restrictions. */
+  sessionOrEvalToken: RequestHandler,
+  limit: RequestHandler,
+) {
   router.get("/restaurants", session, limit, async (req, res) => {
     res.json(await searchRestaurants(shop, res.locals.userId, searchInput(req.query)));
   });
@@ -37,7 +44,7 @@ export function commerceRoutes(router: Router, shop: Commerce, session: RequestH
   router.delete("/cart/items/:dishId", session, limit, async (req, res) => {
     res.json({ cart: await addToCart(shop, res.locals.userId, { dishId: req.params.dishId, setQuantity: 0 }) });
   });
-  router.delete("/cart", session, limit, async (_req, res) => {
+  router.delete("/cart", sessionOrEvalToken, limit, async (_req, res) => {
     await clearCart(shop, res.locals.userId);
     res.status(204).end();
   });

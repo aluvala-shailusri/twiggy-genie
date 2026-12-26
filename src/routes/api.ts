@@ -1,18 +1,31 @@
 import express, { Router, type CookieOptions, type Response } from "express";
 import type { Db } from "../db/pool.js";
-import { readSessionToken, requireSession, SESSION_COOKIE } from "../middleware/auth.js";
-import { limiter, sameOrigin, userLimiter, type Limit } from "../middleware/security.js";
+import { readSessionToken, requireSession, requireSessionOrEvalToken, SESSION_COOKIE } from "../middleware/auth.js";
+import { limiter, sameOrigin, sharedLimiter, userLimiter, type Limit } from "../middleware/security.js";
 import * as auth from "../services/auth.js";
 import type { Commerce } from "../services/policy.js";
 import { getProfile, updateProfile } from "../services/profile.js";
+import { readSafety, saveSettings, settingsView } from "../services/safety.js";
 import * as schema from "../validation.js";
+import { chatRouter, type AgentOptions } from "./chat.js";
 import { commerceRoutes } from "./commerce.js";
+import type { McpLimits } from "./mcp.js";
+import { publicRouter } from "./public.js";
 
-export interface RateLimits {
+export interface RateLimits extends McpLimits {
   login: Limit;
   signup: Limit;
   evalToken: Limit;
   commerce: Limit;
+  /** Anonymous catalog reads, per client address and across all of them. */
+  publicCatalog: Limit;
+  publicCatalogGlobal: Limit;
+  /** Chat messages per user, per minute and per day, and across all users per minute. */
+  chat: Limit;
+  chatDaily: Limit;
+  chatGlobal: Limit;
+  /** Other chat requests per user, including approvals. */
+  chatState: Limit;
 }
 
 export const DEFAULT_LIMITS: RateLimits = {
@@ -23,9 +36,25 @@ export const DEFAULT_LIMITS: RateLimits = {
   evalToken: { windowMs: 60_000, limit: 120 },
   // One quota per user across all catalog, cart and order routes.
   commerce: { windowMs: 60_000, limit: 300 },
+  publicCatalog: { windowMs: 60_000, limit: 60 },
+  publicCatalogGlobal: { windowMs: 60_000, limit: 600 },
+  // Each message can cost several model calls, and signup is open, hence the shared bound.
+  chat: { windowMs: 60_000, limit: 10 },
+  chatDaily: { windowMs: 24 * 60 * 60_000, limit: 100 },
+  chatGlobal: { windowMs: 60_000, limit: 30 },
+  chatState: { windowMs: 60_000, limit: 60 },
+  // Counted separately from the web routes.
+  mcp: { windowMs: 60_000, limit: 300 },
+  // Also bounds requests in flight from one address, so it is not set very low.
+  mcpFailedAuth: { windowMs: 60_000, limit: 100 },
 };
 
-export function apiRouter(shop: Commerce, overrides: Partial<RateLimits> = {}) {
+export function apiRouter(
+  shop: Commerce,
+  overrides: Partial<RateLimits> = {},
+  agent?: AgentOptions,
+  onClose?: (close: () => Promise<void>) => void,
+) {
   const limits = { ...DEFAULT_LIMITS, ...overrides };
   const db: Db = shop.db;
   const router = Router();
@@ -49,6 +78,9 @@ export function apiRouter(shop: Commerce, overrides: Partial<RateLimits> = {}) {
     res.set("Cache-Control", "no-store");
     next();
   });
+  // GET only and anonymous, so it needs neither a body parser nor the origin check. The address
+  // limit comes first: a client over it does not use up the shared one.
+  router.use("/public", publicRouter(db, [limiter(limits.publicCatalog), sharedLimiter(limits.publicCatalogGlobal)]));
   router.use(express.json({ limit: "16kb" }));
 
   // No cookie or shared secret is involved, so this sits ahead of the origin check.
@@ -99,6 +131,15 @@ export function apiRouter(shop: Commerce, overrides: Partial<RateLimits> = {}) {
     res.json({ profile: await updateProfile(db, res.locals.userId, patch) });
   });
 
+  router.get("/safety-settings", session, async (_req, res) => {
+    res.json({ settings: settingsView(await readSafety(db, res.locals.userId)) });
+  });
+
+  router.put("/safety-settings", session, async (req, res) => {
+    const input = schema.safetySettingsSchema.parse(req.body);
+    res.json({ settings: settingsView(await saveSettings(db, res.locals.userId, input)) });
+  });
+
   router.post("/mcp-tokens", session, async (req, res) => {
     const { expiresInDays } = schema.mcpTokenSchema.parse(req.body ?? {});
     const created = await auth.createMcpToken(db, res.locals.userId, expiresInDays);
@@ -122,7 +163,19 @@ export function apiRouter(shop: Commerce, overrides: Partial<RateLimits> = {}) {
     res.status(204).end();
   });
 
-  commerceRoutes(router, shop, session, userLimiter(limits.commerce));
+  commerceRoutes(router, shop, session, requireSessionOrEvalToken(db), userLimiter(limits.commerce));
+
+  router.use(
+    "/chat",
+    chatRouter(shop, agent, limits, session, {
+      message: [
+        userLimiter(limits.chat),
+        userLimiter(limits.chatDaily),
+        sharedLimiter(limits.chatGlobal),
+      ],
+      other: userLimiter(limits.chatState),
+    }, onClose),
+  );
 
   router.use((_req, res) => {
     res.status(404).json({ error: "NOT_FOUND" });

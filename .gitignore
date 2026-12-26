@@ -18,3 +18,10 @@ twiggy_genie_v1/
 *.zip
 TWIGGY_ARCHITECTURE_DRAFT.md
 .claude/
+
+# Built by `npm run build` from web/
+public/
+
+# Local browser profiles from UI audits (cookies, history, caches)
+edge-profile/
+screenshots/

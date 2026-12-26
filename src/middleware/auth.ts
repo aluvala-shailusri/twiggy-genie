@@ -1,7 +1,7 @@
 import { parseCookie } from "cookie";
 import type { Request, RequestHandler } from "express";
 import type { Db } from "../db/pool.js";
-import { findMcpTokenUser, findSessionUser } from "../services/auth.js";
+import { findEvalTokenUser, findMcpTokenUser, findSessionUser } from "../services/auth.js";
 
 export const SESSION_COOKIE = "tg_session";
 
@@ -21,11 +21,35 @@ export function requireSession(db: Db): RequestHandler {
   };
 }
 
-/** MCP routes: identity from a bearer token only; cookies are ignored. */
-export function requireBearer(db: Db): RequestHandler {
+const readBearerToken = (req: Request) => /^Bearer +(\S+) *$/i.exec(req.headers.authorization ?? "")?.[1];
+
+/**
+ * A web session, or an evaluation user's bearer token, since those users have no login. A request
+ * with an Authorization header is judged on that alone, never on its cookie.
+ */
+export function requireSessionOrEvalToken(db: Db): RequestHandler {
+  const session = requireSession(db);
   return async (req, res, next) => {
-    const token = /^Bearer +(\S+) *$/i.exec(req.headers.authorization ?? "")?.[1];
-    const userId = token ? await findMcpTokenUser(db, token) : undefined;
+    if (req.headers.authorization === undefined) return session(req, res, next);
+    const token = readBearerToken(req);
+    const userId = token ? await findEvalTokenUser(db, token) : undefined;
+    if (!userId) {
+      res.status(401).json({ error: "UNAUTHENTICATED" });
+      return;
+    }
+    res.locals.userId = userId;
+    next();
+  };
+}
+
+/** MCP routes: identity from a bearer token only; cookies are ignored. */
+export function requireBearer(
+  db: Db,
+  findUser: (token: string) => Promise<string | undefined> = (token) => findMcpTokenUser(db, token),
+): RequestHandler {
+  return async (req, res, next) => {
+    const token = readBearerToken(req);
+    const userId = token ? await findUser(token) : undefined;
     if (!userId) {
       res.set("WWW-Authenticate", "Bearer").status(401).json({ error: "UNAUTHENTICATED" });
       return;

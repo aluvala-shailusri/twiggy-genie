@@ -34,11 +34,15 @@ describe("M1 HTTP API against PostgreSQL", () => {
   }
 
   const bearer = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
-  // 501 means authentication passed and the request reached the MCP placeholder.
-  const mcpStatus = async (token: string) => (await app.call("POST", "/mcp", bearer(token))).status;
+  // 200 means authentication passed and the MCP server answered.
+  const mcpStatus = async (token: string) =>
+    (await app.call("POST", "/mcp", {
+      headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream" },
+      body: { jsonrpc: "2.0", id: 1, method: "ping" },
+    })).status;
 
   test("migrations apply once, with row level security on every table", async () => {
-    assert.deepEqual(database.applied, ["001_init.sql", "002_commerce.sql", "003_order_simulation_speed.sql"]);
+    assert.deepEqual(database.applied, ["001_init.sql", "002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql"]);
     assert.deepEqual(await migrate(database.db), []);
     const { rows } = await database.db.query(
       "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname",
@@ -46,8 +50,8 @@ describe("M1 HTTP API against PostgreSQL", () => {
     assert.deepEqual(
       rows.map((row) => [row.relname, row.relrowsecurity]),
       [
-        "cart_items", "carts", "dishes", "mcp_tokens", "order_confirmations", "order_items", "order_status_events",
-        "orders", "profiles", "restaurants", "schema_migrations", "sessions", "users",
+        "agent_approvals", "agent_cancellations", "agent_cart_ops", "agent_cart_proposals", "agent_conversations", "agent_operations", "cart_items", "carts", "dishes", "mcp_tokens", "order_confirmations", "order_items", "order_status_events",
+        "orders", "profiles", "restaurants", "safety_policies", "schema_migrations", "sessions", "users",
       ].map((name) => [name, true]),
     );
   });
@@ -55,7 +59,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
   test("populated M1 upgrades without losing profiles and non-owner access is denied", async (t) => {
     const upgraded = await startDatabase(true);
     t.after(() => upgraded.stop());
-    assert.deepEqual(upgraded.applied, ["002_commerce.sql", "003_order_simulation_speed.sql"]);
+    assert.deepEqual(upgraded.applied, ["002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql"]);
     const profile = await upgraded.db.query("SELECT city, diet, allergens, default_budget_paise, lat, lng, version FROM profiles");
     assert.deepEqual(profile.rows, [{
       city: "Mumbai", diet: "veg", allergens: ["soy"], default_budget_paise: 12345, lat: null, lng: null, version: 0,
@@ -221,7 +225,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
     const token = (await app.call("POST", "/api/mcp-tokens", alice.as)).body;
     assert.equal((await app.call("DELETE", `/api/mcp-tokens/${token.id}`, bob.as)).status, 404);
     assert.deepEqual((await app.call("GET", "/api/mcp-tokens", bob.as)).body, { tokens: [] });
-    assert.equal(await mcpStatus(token.token), 501);
+    assert.equal(await mcpStatus(token.token), 200);
   });
 
   test("invalid diet, budget and allergens are rejected", async () => {
@@ -297,12 +301,12 @@ describe("M1 HTTP API against PostgreSQL", () => {
 
   test("bearer authentication accepts eval and user tokens, and nothing else", async () => {
     const evalToken = (await app.call("POST", "/api/eval/token", { body: EVAL_BODY })).body.token;
-    assert.equal(await mcpStatus(evalToken), 501);
+    assert.equal(await mcpStatus(evalToken), 200);
 
     const { cookie, as } = await signup("bearer@example.com");
     const created = await app.call("POST", "/api/mcp-tokens", { ...as, body: { expiresInDays: 1 } });
     assert.equal(created.status, 201);
-    assert.equal(await mcpStatus(created.body.token), 501);
+    assert.equal(await mcpStatus(created.body.token), 200);
 
     const sessionToken = cookie.split("=")[1]!;
     assert.equal(await mcpStatus(sessionToken), 401);
@@ -418,7 +422,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
 
   test("expired eval tokens are rejected", async () => {
     const { token } = (await app.call("POST", "/api/eval/token", { body: EVAL_BODY })).body;
-    assert.equal(await mcpStatus(token), 501);
+    assert.equal(await mcpStatus(token), 200);
     await database.db.query("UPDATE mcp_tokens SET expires_at = now() - interval '1 second' WHERE hashed_token = $1", [
       sha256(token),
     ]);
@@ -457,7 +461,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
 
     const { rows } = await database.db.query("SELECT revoked_at FROM mcp_tokens WHERE id = $1", [token.id]);
     assert.equal(rows[0].revoked_at, null);
-    assert.equal(await mcpStatus(token.token), 501);
+    assert.equal(await mcpStatus(token.token), 200);
   });
 
   test("budgets that are negative, non-finite or round to zero paise are rejected", async () => {

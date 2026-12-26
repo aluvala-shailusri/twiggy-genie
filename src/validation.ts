@@ -19,13 +19,26 @@ const allergens = z
   .max(50)
   .transform((list) => [...new Set(list)]);
 
-/** Rupees with at most two decimals, at least one paisa. Infinity and NaN fail z.number(). */
+/**
+ * Rupees with at most two decimals, so at least one paisa. The check is exact: a number passes
+ * only if it is the double nearest to a whole number of paise, as 0.07 and 19.99 are.
+ * Infinity and NaN fail z.number().
+ */
 const budget = z
   .number()
   .positive()
   .max(MAX_BUDGET_RUPEES)
-  .refine((value) => toPaise(value) >= 1, "Must be at least 0.01")
-  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, "At most two decimal places");
+  .refine((value) => toPaise(value) / 100 === value, "At most two decimal places");
+
+/**
+ * What a caller is told about a rejected input. Zod's message for unknown keys quotes them,
+ * and they are whatever the caller sent, so it is replaced.
+ */
+export const invalidInput = (error: z.ZodError) =>
+  error.issues.map((issue) => ({
+    field: issue.path.join("."),
+    message: issue.code === "unrecognized_keys" ? "Unrecognized key" : issue.message,
+  }));
 
 export const signupSchema = z.object({ email, password: password(8) });
 export const loginSchema = z.object({ email, password: password(1) });
@@ -68,6 +81,19 @@ export const restrictionsSchema = z.strictObject({
   maxTotal: budget.optional(),
 });
 
+/** The user's food safety settings, saved as a whole against the version they were shown. */
+export const safetySettingsSchema = z.strictObject({
+  version: z.int().min(0),
+  diet: z.enum(["veg", "jain", "eggetarian"]).nullable(),
+  allergens,
+  /** Exactly the unsupported requirements listed, which the user accepts will not be checked. */
+  acceptUnchecked: z.array(text(40)).max(50).default([]),
+  /** Exactly what these settings take away: allergen names, and `diet` for a looser diet. */
+  confirmRemovals: z.array(text(40)).max(50).default([]),
+  /** The settings are complete for messages written in other languages. */
+  otherLanguagesCovered: z.boolean().optional(),
+});
+
 export const searchSchema = z.strictObject({
   q: text(80).optional(),
   city: text(80).optional(),
@@ -101,3 +127,4 @@ export const addToCartSchema = z
 
 export const previewSchema = z.strictObject({ restrictions: restrictionsSchema.optional() });
 export const placeOrderSchema = z.strictObject({ confirmationId: text(64) });
+export const orderRefSchema = z.strictObject({ orderId: text(64) });
