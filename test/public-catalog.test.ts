@@ -44,6 +44,17 @@ describe("public catalog", () => {
     await database.stop();
   });
 
+  test("the Discover request is accepted, and an unknown or malformed parameter is still rejected", async () => {
+    const ok = await get(`${LIST}?city=Bengaluru&limit=12&offset=0`);
+    assert.equal(ok.status, 200);
+    for (const bad of ["&path=public%2Frestaurants", "&bogus=1", "&limit=999", "&diet=nope"]) {
+      const response = await get(`${CITY}${bad}`);
+      assert.equal(response.status, 400, bad);
+    }
+    assert.equal((await get(`${LIST}?limit=12&offset=0`)).status, 400, "city is required");
+    assert.equal((await get(`${LIST}?city=Nowhere&limit=12`)).status, 422);
+  });
+
   test("a visitor without credentials can list restaurants and read a menu, and nothing is written", async () => {
     const before = await rows();
     const list = await get(CITY);

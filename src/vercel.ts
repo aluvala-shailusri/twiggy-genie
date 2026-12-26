@@ -36,8 +36,22 @@ export function plainNode(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+/**
+ * The `/api/:path*` and `/mcp/:path*` rewrites make Vercel append the matched path as a `path` query parameter, which the
+ * strict query schemas reject. Only that parameter is removed, and only when it is exactly what the rewrite captured;
+ * any other parameter, including a `path` a client chose, still reaches validation.
+ */
+export function withoutRewriteParam(req: IncomingMessage) {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const captured = url.pathname.replace(/^\/(?:api|mcp)\//, "");
+  if (captured === url.pathname || url.searchParams.get("path") !== captured) return;
+  url.searchParams.delete("path");
+  req.url = url.pathname + url.search;
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   plainNode(req, res);
+  withoutRewriteParam(req);
   // Resolves when the response is over, so that the platform does not treat a streaming reply as finished early.
   const finished = new Promise<void>((resolve) => res.once("close", resolve));
   try {

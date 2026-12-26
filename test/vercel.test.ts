@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { poolConfig, supabaseCaPath } from "../src/db/pool.js";
 import { ConfigError } from "../src/errors.js";
+import { withoutRewriteParam } from "../src/vercel.js";
 import { createRuntime } from "../src/runtime.js";
 import { startDatabase } from "./helpers.js";
 
@@ -261,5 +262,23 @@ describe("the function handler", () => {
     const cookie = signup.headers.get("set-cookie")!.split(";")[0]!;
     const chat = await call("POST", "/api/chat/conversations", { headers: { cookie }, body: {} });
     assert.deepEqual([chat.status, chat.body.error], [503, "AGENT_NOT_CONFIGURED"]);
+  });
+});
+
+describe("the rewrite's own query parameter", () => {
+  const after = (url: string) => {
+    const req = { url } as IncomingMessage;
+    withoutRewriteParam(req);
+    return req.url;
+  };
+  test("the parameter Vercel adds for the matched path is removed, and nothing else is", () => {
+    assert.equal(after("/api/public/restaurants?city=Bengaluru&limit=12&offset=0&path=public%2Frestaurants"), "/api/public/restaurants?city=Bengaluru&limit=12&offset=0");
+    assert.equal(after("/api/public/restaurants/R001/menu?path=public/restaurants/R001/menu"), "/api/public/restaurants/R001/menu");
+    assert.equal(after("/mcp/x?path=x"), "/mcp/x");
+  });
+  test("a path the client chose, and any other parameter, is left for validation", () => {
+    assert.equal(after("/api/public/restaurants?city=Bengaluru&path=evil"), "/api/public/restaurants?city=Bengaluru&path=evil");
+    assert.equal(after("/api/public/restaurants?city=Bengaluru&bogus=1"), "/api/public/restaurants?city=Bengaluru&bogus=1");
+    assert.equal(after("/health?path=health"), "/health?path=health");
   });
 });
