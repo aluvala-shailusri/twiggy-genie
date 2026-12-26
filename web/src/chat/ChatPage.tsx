@@ -8,12 +8,15 @@ import { LiveCartRail } from "../cart/LiveCartRail";
 import { NEW_CHAT_EVENT, NEW_CHAT_KEY } from "./newChat";
 import { toolLabel } from "./toolLabels";
 import { SetupPrompt } from "../profile/SetupPrompt";
+import { SuggestionCards } from "./Suggestions";
+import { groupTools } from "./toolLabels";
 import { ApprovalCard, CancellationCard, ProposalCard, ReconciliationCard, reviewErrorText } from "./Cards";
 
 interface Line {
   key: string;
   role: "user" | "assistant";
   text: string;
+  suggestions?: api.Suggestion[];
 }
 interface Tool {
   key: number;
@@ -104,7 +107,7 @@ export function ChatPage() {
     selected.current = c.conversationId;
     setConversationId(c.conversationId);
     setReview(null);
-    setLines(c.messages.map((m, i) => ({ key: `h${i}`, role: m.role, text: m.text })));
+    setLines(c.messages.map((m, i) => ({ key: `h${i}`, role: m.role, text: m.text, ...(m.suggestions ? { suggestions: m.suggestions } : {}) })));
     setApproval(c.approval);
     setProposal(c.proposal);
     setCancellation(c.cancellation);
@@ -246,6 +249,7 @@ export function ChatPage() {
         setConversationId(id);
       }
       let reply = "";
+      let listed: api.Suggestion[] = [];
       let toolNo = 0;
       const end = await api.sendMessage(
         id,
@@ -262,11 +266,15 @@ export function ChatPage() {
                 return i < 0 ? t : t.map((x, j) => (j === i ? { ...x, state: event.ok ? "ok" : "failed" } : x));
               });
               break;
+            case "suggestions":
+              listed = event.items;
+              break;
             case "message":
               reply += event.text;
               setLines((l) => {
                 const last = l.at(-1);
-                return last?.key === "streaming" ? [...l.slice(0, -1), { ...last, text: reply }] : [...l, { key: "streaming", role: "assistant", text: reply }];
+                const withCards = listed.length ? { suggestions: listed } : {};
+                return last?.key === "streaming" ? [...l.slice(0, -1), { ...last, text: reply, ...withCards }] : [...l, { key: "streaming", role: "assistant", text: reply, ...withCards }];
               });
               break;
             case "approval":
@@ -494,16 +502,20 @@ export function ChatPage() {
             </div>
           )}
           {lines.map((l) => (
-            <div key={l.key} className={`chat-msg ${l.role}`}>
-              <span className="visually-hidden">{l.role === "user" ? "You: " : "Genie: "}</span>
-              <p>{l.text}</p>
+            <div key={l.key} className="chat-turn">
+              <div className={`chat-msg ${l.role}`}>
+                <span className="visually-hidden">{l.role === "user" ? "You: " : "Genie: "}</span>
+                <p>{l.text}</p>
+              </div>
+              {l.suggestions && l.suggestions.length > 0 && <SuggestionCards items={l.suggestions} />}
             </div>
           ))}
           {tools.length > 0 && (
             <ul className="chat-tools" aria-label="Genie’s activity">
-              {tools.map((t) => (
+              {groupTools(tools).map((t) => (
                 <li key={t.key} data-state={t.state}>
                   {toolLabel(t.tool)}
+                  {t.count > 1 ? ` ×${t.count}` : ""}
                   {t.state === "running" ? "…" : t.state === "ok" ? " ✓" : " (didn’t work)"}
                 </li>
               ))}

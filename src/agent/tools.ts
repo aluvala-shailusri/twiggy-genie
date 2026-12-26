@@ -1,18 +1,14 @@
 /**
- * The assistant's only way to the shop: the official MCP client, talking to this application's
- * MCP router over a private loopback listener with a credential made for one user and one use.
+ * The assistant's only way to the shop: the official MCP client, talking to this application's MCP server over
+ * the SDK's in-memory transport, bound to one user and one turn. There is no listener and no port, so it works
+ * where a process cannot open one (serverless functions), and nothing outside the process can reach it. The
+ * server is the same one that serves the public /mcp endpoint: same tools, schemas, validation and sanitised errors.
  */
-import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
-import express from "express";
 import { AppError } from "../errors.js";
-import { errorHandler } from "../middleware/security.js";
-import { mcpRouter, type McpLimits } from "../routes/mcp.js";
+import { createServer, sanitize } from "../routes/mcp.js";
 import type { Commerce } from "../services/policy.js";
 
 const CALL_TIMEOUT_MS = 10_000;
@@ -48,67 +44,62 @@ export type Gateway = OpenTools & {
   close(): Promise<void>;
 };
 
-export function mcpGateway(shop: Commerce, limits: McpLimits, { ttlMs = 10 * 60_000 } = {}): Gateway {
-  // Held in memory only, and understood only by the private listener: the public /mcp
-  // endpoint does not accept these.
-  const credentials = new Map<string, { userId: string; expiresAt: number; scope: Scope }>();
-  let listening: Promise<URL> | undefined;
-  let server: Server | undefined;
+export function mcpGateway(shop: Commerce, { ttlMs = 10 * 60_000 }: { ttlMs?: number } = {}): Gateway {
+  const sessions = new Set<ToolSession>();
   let closed = false;
-
-  const findUser = async (token: string) => {
-    const credential = credentials.get(token);
-    if (credential && credential.expiresAt > Date.now()) return credential.userId;
-    credentials.delete(token);
-    return undefined;
-  };
-
-  // A request that passed authentication but whose credential is gone by now may change nothing.
-  const revoked = async () => {
-    throw new AppError(409, "TURN_SUPERSEDED");
-  };
-  const shopFor = (req: express.Request): Commerce => {
-    const credential = credentials.get(req.headers.authorization?.split(" ")[1] ?? "");
-    return credential
-      ? { ...shop, guard: credential.scope.guard, changeGuard: credential.scope.changeGuard }
-      : { ...shop, guard: revoked };
-  };
-
-  const listen = async () => {
-    const app = express();
-    app.disable("x-powered-by");
-    app.use("/mcp", mcpRouter(shop, limits, {}, findUser, shopFor));
-    app.use(errorHandler);
-    server = app.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    server.unref();
-    return new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`);
-  };
 
   const open: OpenTools = async (userId, scope = {}) => {
     if (closed) throw new Error("MCP gateway is closed");
-    const url = await (listening ??= listen().catch((error) => {
-      listening = undefined;
-      throw error;
-    }));
-    const token = randomBytes(32).toString("base64url");
-    // Sessions that were never closed leave nothing behind for longer than their lifetime.
-    for (const [old, { expiresAt }] of credentials) if (expiresAt <= Date.now()) credentials.delete(old);
-    credentials.set(token, { userId, expiresAt: Date.now() + ttlMs, scope });
+    const expiresAt = Date.now() + ttlMs;
+    let live = true;
+    const gone = () => !live || Date.now() >= expiresAt;
+    // A call in flight when the session ends, or after its lifetime, may change nothing.
+    const revoked = async () => {
+      throw new AppError(409, "TURN_SUPERSEDED");
+    };
+    const sessionShop: Commerce = {
+      ...shop,
+      guard: async (client) => {
+        if (gone()) await revoked();
+        await scope.guard?.(client);
+      },
+      changeGuard: scope.changeGuard,
+    };
+
+    // The arguments exactly as the caller built them, by request ID, so that the server can check them raw.
+    const raw = new Map<string | number, unknown>();
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    const sendFromClient = clientSide.send.bind(clientSide);
+    clientSide.send = (message, options) => {
+      if ("method" in message && message.method === "tools/call" && "id" in message) {
+        raw.set(message.id, (message.params as { arguments?: unknown } | undefined)?.arguments);
+      }
+      return sendFromClient(message, options);
+    };
+    // Only fixed descriptions leave the server, as on the public endpoint.
+    const sendFromServer = serverSide.send.bind(serverSide);
+    serverSide.send = (message, options) => sendFromServer(sanitize(message), options);
+
+    const server = createServer(sessionShop, userId, (id) => {
+      const args = raw.get(id);
+      raw.delete(id);
+      return args;
+    });
     const client = new Client({ name: "twiggy-genie-agent", version: "0.1.0" });
     const close = async () => {
-      credentials.delete(token);
-      await client.close().catch(() => {});
+      live = false;
+      sessions.delete(session);
+      await Promise.allSettled([client.close(), server.close()]);
     };
+    let session!: ToolSession;
     try {
-      await client.connect(
-        new StreamableHTTPClientTransport(url, { requestInit: { headers: { authorization: `Bearer ${token}` } } }),
-        { timeout: CALL_TIMEOUT_MS },
-      );
+      await server.connect(serverSide);
+      await client.connect(clientSide, { timeout: CALL_TIMEOUT_MS });
       const { tools } = await client.listTools(undefined, { timeout: CALL_TIMEOUT_MS });
-      return {
+      session = {
         tools,
         async call(name, args) {
+          if (gone()) throw new Error("MCP session is closed");
           const left = scope.deadline === undefined ? CALL_TIMEOUT_MS : scope.deadline - Date.now();
           const timeout = Math.min(CALL_TIMEOUT_MS, Math.max(GRACE_MS, left));
           const result = await client.callTool({ name, arguments: args }, undefined, { timeout });
@@ -116,6 +107,8 @@ export function mcpGateway(shop: Commerce, limits: McpLimits, { ttlMs = 10 * 60_
         },
         close,
       };
+      sessions.add(session);
+      return session;
     } catch (error) {
       await close();
       throw error;
@@ -125,12 +118,7 @@ export function mcpGateway(shop: Commerce, limits: McpLimits, { ttlMs = 10 * 60_
   return Object.assign(open, {
     async close() {
       closed = true;
-      credentials.clear();
-      await listening?.catch(() => {});
-      if (!server?.listening) return;
-      const stopped = new Promise<void>((resolve) => server!.close(() => resolve()));
-      server.closeAllConnections();
-      await stopped;
+      await Promise.allSettled([...sessions].map((session) => session.close()));
     },
   });
 }

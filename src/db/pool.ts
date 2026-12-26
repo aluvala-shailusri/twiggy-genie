@@ -1,12 +1,28 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { ConfigError, describeError } from "../errors.js";
 
 export type Db = pg.Pool;
 
-// Public root certificate that signs Supabase database servers.
-const supabaseCa = new URL("../../../certs/supabase-ca.crt", import.meta.url);
+/**
+ * Public root certificate that signs Supabase database servers. Found next to the compiled code (dist/src/db, so
+ * three levels up), or else under the working directory, which is where a serverless bundle keeps `certs/`.
+ * The first one that exists is used; if none does, startup fails rather than connecting unverified.
+ */
+export function supabaseCaPath(candidates: string[] = [fileURLToPath(new URL("../../../certs/supabase-ca.crt", import.meta.url)), join(process.cwd(), "certs", "supabase-ca.crt")]) {
+  const found = candidates.find((path) => existsSync(path));
+  if (!found) throw new ConfigError("The Supabase CA certificate (certs/supabase-ca.crt) is not in this deployment.");
+  return found;
+}
+
+/** Connections one process may hold. A serverless deployment keeps this small: every instance has its own pool. */
+export interface PoolOptions {
+  max?: number;
+  /** Close idle connections after this long, so a quiet instance holds none. */
+  idleTimeoutMillis?: number;
+}
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 // Each of these is met or exceeded by the full verification applied to remote hosts.
@@ -18,7 +34,8 @@ const VERIFIED_SSL_MODES = new Set(["require", "verify-ca", "verify-full"]);
  * Remote hosts always use verified TLS; loopback hosts use none. Error messages
  * never quote the input, which contains the password.
  */
-export function poolConfig(connectionString: string): pg.PoolConfig {
+export function poolConfig(connectionString: string, { max = 10, idleTimeoutMillis }: PoolOptions = {}): pg.PoolConfig {
+  if (!Number.isInteger(max) || max < 1 || max > 100) throw new ConfigError("The database pool size must be an integer from 1 to 100.");
   let url: URL;
   let host: string;
   let user: string;
@@ -60,7 +77,7 @@ export function poolConfig(connectionString: string): pg.PoolConfig {
   if (!local) {
     // Other providers are verified against the system certificate authorities.
     ssl = /\.supabase\.(com|co)\.?$/.test(host)
-      ? { rejectUnauthorized: true, ca: readFileSync(fileURLToPath(supabaseCa), "utf8") }
+      ? { rejectUnauthorized: true, ca: readFileSync(supabaseCaPath(), "utf8") }
       : { rejectUnauthorized: true };
   }
 
@@ -71,13 +88,14 @@ export function poolConfig(connectionString: string): pg.PoolConfig {
     password,
     database: database || undefined,
     ssl,
-    max: 10,
+    max,
     connectionTimeoutMillis: 10_000,
+    ...(idleTimeoutMillis === undefined ? {} : { idleTimeoutMillis }),
   };
 }
 
-export function createPool(connectionString: string): Db {
-  const pool = new pg.Pool(poolConfig(connectionString));
+export function createPool(connectionString: string, options?: PoolOptions): Db {
+  const pool = new pg.Pool(poolConfig(connectionString, options));
   // Without a listener, an error on an idle connection would end the process.
   pool.on("error", (error) => console.error("Database connection error:", describeError(error)));
   return pool;

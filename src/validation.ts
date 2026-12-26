@@ -95,7 +95,14 @@ export const safetySettingsSchema = z.strictObject({
 });
 
 export const searchSchema = z.strictObject({
+  /** Words that must all appear in a dish's own name. A restaurant's name or cuisine never stands in for its menu. */
   q: text(80).optional(),
+  /** Only restaurants whose name contains this. Their dishes are still checked against every other filter. */
+  restaurantName: text(80).optional(),
+  /** What the dish is made of, as the catalog records it. Unlike `diet`, this is a preference, not a safety limit. */
+  vegType: z.enum(["veg", "egg", "nonveg"]).optional(),
+  /** Lighter dishes only, judged from the dish name (salads, bowls, grilled, sprouts, millet, idli). The catalog holds no nutrition data. */
+  healthy: z.boolean().optional(),
   city: text(80).optional(),
   cuisine: text(40).optional(),
   diet: diet.optional(),

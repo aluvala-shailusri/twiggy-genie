@@ -1,0 +1,15 @@
+# What a `vercel deploy` from this folder should not upload. A Git deployment never sees the ignored folders anyway.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+public
+edge-profile
+screenshots
+image-pack
+twiggy-professional-food-images
+twiggy-genie
+twiggy_genie_v1
+eval/reports
+*.log

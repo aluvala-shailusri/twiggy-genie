@@ -10,6 +10,7 @@ import {
   McpError,
   PingRequestSchema,
   RequestIdSchema,
+  SUPPORTED_PROTOCOL_VERSIONS,
   type JSONRPCMessage,
 } from "@modelcontextprotocol/sdk/types.js";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
@@ -73,15 +74,14 @@ function sendError(res: Response, status: number, code: number, message: string,
 }
 
 /**
- * A server for one request, bound to the user its bearer token identified. `rawArguments` are a
- * tool call's arguments as sent: the SDK's parsed copy silently drops a `__proto__` key, which
- * would let that unknown argument pass the tool's strict schema.
+ * A server bound to one user. `argumentsFor` gives a tool call's arguments as sent, by request ID: the SDK's
+ * parsed copy silently drops a `__proto__` key, which would let that unknown argument pass the tool's strict schema.
  */
-function createServer(shop: Commerce, userId: string, rawArguments: unknown) {
+export function createServer(shop: Commerce, userId: string, argumentsFor: (requestId: string | number) => unknown) {
   const server = new Server({ name: "twiggy-genie", version: "0.1.0" }, { capabilities: { tools: {} } });
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: toolList }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    const result = await callTool(shop, userId, params.name, rawArguments);
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
+    const result = await callTool(shop, userId, params.name, argumentsFor(extra.requestId));
     if (!result) throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
     return result;
   });
@@ -159,6 +159,12 @@ export function mcpRouter(
   router.use(async (req, res) => {
     // The client left while its token was being checked or its body read.
     if (res.destroyed) return;
+    // The SDK skips this check on initialize. A version that is named in the header must be one we speak;
+    // without the header, the version is negotiated from the body as before. The value is not echoed back.
+    const named = req.headers["mcp-protocol-version"];
+    if (named !== undefined && !SUPPORTED_PROTOCOL_VERSIONS.includes(String(named))) {
+      return sendError(res, 400, -32000, `Bad Request: Unsupported protocol version (supported versions: ${SUPPORTED_PROTOCOL_VERSIONS.join(", ")})`);
+    }
     const body: unknown = req.body;
     if (body === undefined || res.locals.emptyBody) return sendError(res, 400, ErrorCode.ParseError, "Parse error");
     // One request per HTTP call, so that the rate limit counts every operation.
@@ -182,7 +188,7 @@ export function mcpRouter(
     }
 
     const rawArguments = (body as { params?: { arguments?: unknown } }).params?.arguments;
-    const server = createServer(shopFor(req), res.locals.userId, rawArguments);
+    const server = createServer(shopFor(req), res.locals.userId, () => rawArguments);
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     const send = transport.send.bind(transport);
     transport.send = (outgoing, options) => send(sanitize(outgoing), options);

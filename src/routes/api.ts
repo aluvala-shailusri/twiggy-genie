@@ -167,7 +167,7 @@ export function apiRouter(
 
   router.use(
     "/chat",
-    chatRouter(shop, agent, limits, session, {
+    chatRouter(shop, agent, session, {
       message: [
         userLimiter(limits.chat),
         userLimiter(limits.chatDaily),

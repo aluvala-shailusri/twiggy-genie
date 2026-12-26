@@ -75,7 +75,7 @@ describe("MCP search, menu and cart-view tools against PostgreSQL", () => {
       [
         [
           "search_restaurants",
-          ["q", "city", "cuisine", "diet", "spice", "maxDishPrice", "maxEtaMinutes", "minRating", "limit"],
+          ["q", "restaurantName", "vegType", "healthy", "city", "cuisine", "diet", "spice", "maxDishPrice", "maxEtaMinutes", "minRating", "limit"],
           [],
         ],
         ["get_menu", ["restaurantId"], ["restaurantId"]],
@@ -173,7 +173,7 @@ describe("MCP search, menu and cart-view tools against PostgreSQL", () => {
     const cases = [
       search({}, true),
       // Length is measured after trimming, in code points; NUL and blank strings are refused.
-      ...(["q", "city", "cuisine"] as const).flatMap((field) => {
+      ...(["q", "restaurantName", "city", "cuisine"] as const).flatMap((field) => {
         const max = field === "cuisine" ? 40 : 80;
         // An unknown city is refused by the service, not by validation.
         const fits = (length: number) =>
@@ -196,6 +196,11 @@ describe("MCP search, menu and cart-view tools against PostgreSQL", () => {
       search({ q: "paneer\ntikka" }, true),
       ...["veg", "jain", "eggetarian", "nonveg"].map((diet) => search({ diet }, true)),
       search({ diet: "vegan" }, false),
+      ...["veg", "egg", "nonveg"].map((vegType) => search({ vegType }, true)),
+      ...["vegan", "", "NONVEG", null, 1].map((vegType) => search({ vegType }, false)),
+      search({ healthy: true }, true),
+      search({ healthy: false }, true),
+      ...["yes", 1, null].map((healthy) => search({ healthy }, false)),
       ...(
         [
           ["spice", [0, 5], [-1, 6, 1.5, "1"]],
@@ -258,11 +263,11 @@ describe("MCP search, menu and cart-view tools against PostgreSQL", () => {
 
   test("diet, allergen and budget limits apply to search and menu", async (t) => {
     const user = await shopper(t, { diet: "veg", allergens: ["peanut"], budget: 350 });
-    const search = await user.ok("search_restaurants", { q: "Kitchen R001" });
+    const search = await user.ok("search_restaurants", { restaurantName: "Kitchen R001" });
     // No peanut, egg, meat or unknown allergen list, and nothing above the budget.
     assert.deepEqual(dishIds(search), ["D0005"]);
     // A looser diet filter cannot relax the profile.
-    assert.deepEqual(dishIds(await user.ok("search_restaurants", { q: "Kitchen R001", diet: "nonveg" })), ["D0005"]);
+    assert.deepEqual(dishIds(await user.ok("search_restaurants", { restaurantName: "Kitchen R001", diet: "nonveg" })), ["D0005"]);
 
     const menu = await user.ok("get_menu", { restaurantId: "R001" });
     const blocked = Object.fromEntries(menu.dishes.map((dish: any) => [dish.id, dish.blockedReasons]));

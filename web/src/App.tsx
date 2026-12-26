@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { AppFooter } from "./components/AppFooter";
-import { Sidebar, TabBar, Topbar } from "./components/Navigation";
+import { AppHeader, TabBar } from "./components/Navigation";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { CartProvider, useCart } from "./cart/CartContext";
 import { CartPage } from "./cart/CartPage";
@@ -86,7 +86,7 @@ function Shell() {
   }, []);
 
   return (
-    <div className="app-shell">
+    <>
       {/* A hash link would change the route, so this moves focus instead. */}
       <a
         className="skip"
@@ -98,31 +98,28 @@ function Shell() {
       >
         Skip to content
       </a>
-      <Sidebar current={route.name} />
-      <div className="app-main">
-        <Topbar signedIn={auth.status === "authenticated"} current={route.name} cartCount={cart.count} />
-        <Banner />
-        <main
-          id="content"
-          tabIndex={-1}
-          onClickCapture={(event) => {
-            const link = (event.target as HTMLElement).closest<HTMLElement>("[data-menu-link]");
-            if (link) opener.current = link;
-          }}
-        >
-          {opened.current && (
-            <div id="discover" hidden={!home}>
-              <DiscoverPage />
-            </div>
-          )}
-          {route.name === "menu" && <MenuPage key={route.id} id={route.id} />}
-          {(route.name === "signin" || route.name === "signup") && <AuthPage key={route.name} mode={route.name} />}
-          {PROTECTED.has(route.name) && <Protected route={route} />}
-        </main>
-        <AppFooter />
-      </div>
+      <AppHeader signedIn={auth.status === "authenticated"} current={route.name} cartCount={cart.count} />
+      <Banner />
+      <main
+        id="content"
+        tabIndex={-1}
+        onClickCapture={(event) => {
+          const link = (event.target as HTMLElement).closest<HTMLElement>("[data-menu-link]");
+          if (link) opener.current = link;
+        }}
+      >
+        {opened.current && (
+          <div id="discover" hidden={!home}>
+            <DiscoverPage />
+          </div>
+        )}
+        {route.name === "menu" && <MenuPage key={route.id} id={route.id} />}
+        {(route.name === "signin" || route.name === "signup") && <AuthPage key={route.name} mode={route.name} />}
+        {PROTECTED.has(route.name) && <Protected route={route} />}
+      </main>
+      <AppFooter />
       <TabBar current={route.name} cartCount={cart.count} />
-    </div>
+    </>
   );
 }
 

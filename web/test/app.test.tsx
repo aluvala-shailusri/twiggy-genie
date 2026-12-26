@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,11 +6,13 @@ import { expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { parsePage, toSearchParams } from "../src/api/catalog";
 import sources from "../src/assets/photos/sources.json";
+import packCreditsJson from "../src/assets/food/credits.json";
 import { allergenText } from "../src/components/Badges";
 import { FoodImage } from "../src/components/FoodImage";
-import { CITIES, CUISINES } from "../src/food/cuisines";
+import { CITIES, CUISINES, CUISINE_PHOTO } from "../src/food/cuisines";
 import { PHOTOS } from "../src/food/photos";
 
+const packCredits = packCreditsJson as { key: string; status: string }[];
 const dish = (id: string, name: string, rating: number, extra: object = {}) => ({
   id, name, price: 240, vegType: "veg", jainFriendly: false, spiceLevel: 2, allergens: [], prepMinutes: 20, rating, ...extra,
 });
@@ -75,9 +77,9 @@ test("shows catalog values as given: names, ratings, cuisine, open state, price 
 test("top-rated dishes and the featured dish come from the returned catalog rows", async () => {
   serve(ok(FIRST));
   const { container } = render(<App />);
-  await screen.findByRole("heading", { name: /Discover something good/ });
+  await screen.findByRole("heading", { name: "Top-rated dishes" });
 
-  const names = within(screen.getByRole("region", { name: /Discover something good/ }))
+  const names = within(screen.getByRole("region", { name: "Top-rated dishes" }))
     .getAllByRole("heading", { level: 3 })
     .map((h) => h.textContent);
   expect(names.slice(0, 2).sort()).toEqual(["Dum House special", "Spice Room special"]);
@@ -85,19 +87,44 @@ test("top-rated dishes and the featured dish come from the returned catalog rows
   expect(container.querySelector('[data-dish-id="R001-d1"]')!.textContent).toContain("₹240");
 });
 
-test("cards show honest placeholders, never a cuisine photo or its label", async () => {
-  serve(ok(page([restaurant("R1", "Net Catch", "Seafood"), restaurant("R2", "Dosa Den", "South Indian")])));
+test("restaurant cards show a menu photo of a dish on their own menu, labelled as such, and fall back to a placeholder", async () => {
+  serve(ok(page([restaurant("R001", "Chaat Hub 1", "South Indian"), restaurant("R002", "Dosa Express 2", "South Indian")])));
   const { container } = render(<App />);
   await screen.findByRole("heading", { name: "Restaurants in Bengaluru" });
 
-  const [seafood, south] = cards(container, "restaurant") as unknown as HTMLElement[];
-  for (const card of [seafood!, south!]) {
-    expect(card.textContent).not.toMatch(/cuisine photo/i);
-    expect(card.querySelector("img")).toBeNull();
-    expect(card.querySelector(".is-missing")).not.toBeNull();
+  for (const card of cards(container, "restaurant") as unknown as HTMLElement[]) {
+    const note = card.querySelector(".photo-note")!;
+    expect(note.textContent).toMatch(/ · menu photo$/);
+    expect(note.getAttribute("title")).toMatch(/Not a photo of the restaurant/);
+    const img = card.querySelector("img")!;
+    expect(img.getAttribute("loading")).toBe("lazy");
+    expect(img.getAttribute("alt")).toBe("");
+    expect(img.getAttribute("srcset")).toMatch(/400w, .* 800w/);
   }
-  expect(seafood!.textContent).toContain("NC");
-  expect(south!.textContent).toContain("DD");
+
+  // A restaurant this app has no picture mapping for gets the plain placeholder, never a guess from its cuisine.
+  cleanup();
+  serve(ok(page([restaurant("R9", "Mystery Kitchen", "Martian")])));
+  const second = render(<App />);
+  await screen.findByRole("heading", { name: "Restaurants in Bengaluru" });
+  const [unknown] = cards(second.container, "restaurant") as unknown as HTMLElement[];
+  expect(unknown!.querySelector("img")).toBeNull();
+  expect(unknown!.querySelector(".photo-note")).toBeNull();
+  expect(unknown!.querySelector(".is-missing")!.textContent).toContain("MK");
+});
+
+test("a restaurant cover that fails to load becomes the placeholder", async () => {
+  serve(ok(page([restaurant("R001", "Chaat Hub 1", "South Indian")])));
+  const { container } = render(<App />);
+  await screen.findByRole("heading", { name: "Restaurants in Bengaluru" });
+  const card = cards(container, "restaurant")[0] as HTMLElement;
+  fireEvent.error(card.querySelector("img")!);
+  expect(card.querySelector("img")).toBeNull();
+  expect(card.querySelector(".is-missing")).not.toBeNull();
+});
+
+test("every cuisine in the category strip has a picture that exists", () => {
+  for (const cuisine of CUISINES) expect(PHOTOS[CUISINE_PHOTO[cuisine]!], cuisine).toBeDefined();
 });
 
 test("every filter is sent to the server and resets to the first page", async () => {
@@ -235,23 +262,24 @@ test("the city and cuisine lists match the dataset", () => {
   expect([...CUISINES].sort()).toEqual(column("cuisine"));
 });
 
-test("Genie is a real destination, from the sidebar and the phone's tab bar", () => {
+test("Ask Genie is a real destination, in the header and on the phone's tab bar", () => {
   serve(ok(FIRST));
   render(<App />);
-  expect(screen.getByRole("link", { name: "New Conversation" }).getAttribute("href")).toBe("#/genie");
   const main = screen.getByRole("navigation", { name: "Main" });
-  expect(within(main).getByRole("link", { name: "Preferences" }).getAttribute("href")).toBe("#/profile");
+  expect(within(main).getByRole("link", { name: "Ask Genie" }).getAttribute("href")).toBe("#/genie");
   expect(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", { name: "Genie" }).getAttribute("href")).toBe("#/genie");
 });
 
 test("a photo that fails, or is not known, shows a placeholder", () => {
-  const { container, rerender } = render(<FoodImage photo="dosa" sizes="100px" />);
+  const { container, rerender } = render(<FoodImage photo="licensed:dosa" sizes="100px" />);
   fireEvent.error(screen.getByRole("img"));
   expect(screen.queryByRole("img")).toBeNull();
   expect(container.querySelector(".is-missing")).not.toBeNull();
 
-  rerender(<FoodImage photo="noodles" sizes="100px" />);
-  expect(screen.getByRole("img").getAttribute("alt")).toBe(PHOTOS.noodles.alt);
+  rerender(<FoodImage photo="licensed:veg-hakka-noodles" sizes="100px" />);
+  expect(screen.getByRole("img").getAttribute("alt")).toBe("Veg Hakka Noodles");
+  rerender(<FoodImage photo="not-a-picture" label="Spice Room" sizes="100px" />);
+  expect(container.querySelector(".is-missing")).not.toBeNull();
   rerender(<FoodImage sizes="100px" label="Spice Room" caption="South Indian" />);
   expect(container.textContent).toBe("SRSouth Indian");
 });
@@ -262,12 +290,18 @@ test("unknown allergens are never shown as none", () => {
   expect(allergenText(["tree_nut", "soy"])).toBe("Contains tree nut, soy");
 });
 
-test("every photo has a recorded source, licence, author and files", () => {
-  expect(sources.photos.map((photo) => photo.slug).sort()).toEqual(Object.keys(PHOTOS).sort());
+test("every picture that can be shown has a recorded author, licence and source, and nothing unlicensed is shipped", () => {
+  const licensed = Object.keys(PHOTOS).filter((key) => key.startsWith("licensed:")).map((key) => key.slice(9));
+  expect(licensed.sort()).toEqual(sources.photos.map((photo) => photo.slug).sort());
+  // Pictures from the supplied pack appear only with a credit that says what is known of their licence.
+  const packKeys = Object.keys(PHOTOS).filter((key) => !key.startsWith("licensed:"));
+  expect(packKeys.sort()).toEqual(packCredits.map((credit) => credit.key).sort());
+  for (const credit of packCredits) expect(credit.status).toBe("free-licence");
   for (const photo of sources.photos) {
-    expect(photo.license).toMatch(/^(CC0|CC BY [234]\.0)$/);
-    expect(photo.licenseUrl).toContain("creativecommons.org");
-    expect(photo.source).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    const pexels = photo.license === "Pexels License";
+    expect(photo.license).toMatch(/^(CC0|CC BY(-SA)? [234]\.0|Pexels License)$/);
+    expect(photo.licenseUrl).toContain(pexels ? "pexels.com/license" : "creativecommons.org");
+    expect(photo.source).toMatch(pexels ? /^https:\/\/www\.pexels\.com\/photo\// : /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
     expect(photo.author).not.toBe("");
     for (const { file } of Object.values(photo.files)) {
       expect(existsSync(join(import.meta.dirname, "../src/assets/photos", file))).toBe(true);

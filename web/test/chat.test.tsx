@@ -329,3 +329,61 @@ test("with nothing waiting, opening Genie sends nothing", async () => {
   await screen.findByRole("heading", { name: "What are you hungry for?" });
   expect(g.of("POST", /\/messages$/)).toHaveLength(0);
 });
+
+const BIRYANI = { dishId: "D3", name: "Biryani", price: 300, rating: 4.6, vegType: "nonveg", restaurantId: "R2", restaurantName: "Dum House" };
+
+test("dishes Genie lists appear as cards with real actions, readable text and no raw IDs", async () => {
+  const g = genie();
+  g.state.send = () =>
+    sse([
+      ["suggestions", { items: [BIRYANI] }],
+      ["message_delta", { text: "Here are the best matches:\n1. Biryani, Dum House, ₹300, ★4.6\n" }],
+      ["complete", { stopReason: "STOP" }],
+    ]);
+  g.state.conversations[C2] = conversation(C2, { messages: [{ role: "user", text: "biryani" }, { role: "assistant", text: "Here are the best matches:\n1. Biryani, Dum House, ₹300, ★4.6\n", suggestions: [BIRYANI] }] });
+  const user = await open();
+  await type(user, "biryani");
+
+  const cards = await screen.findByRole("list", { name: "Dishes Genie found" });
+  const item = within(cards).getByText("Biryani").closest("li")!;
+  expect(item.textContent).toContain("Dum House");
+  expect(item.textContent).toContain("₹300");
+  expect(item.textContent).not.toContain("D3");
+  expect(within(item).getByRole("link", { name: "View menu" }).getAttribute("href")).toBe("#/restaurants/R2");
+
+  // Adding goes through the shop's own cart request; "Added" appears only once the server's cart has it.
+  await user.click(within(item).getByRole("button", { name: "Add to cart" }));
+  await within(item).findByRole("button", { name: "Added ✓" });
+  expect(g.server.state.cart.lines).toEqual({ D3: 1 });
+});
+
+test("a refused add is said plainly on the card, and the card never claims success", async () => {
+  const g = genie();
+  g.server.state.blocked = { D3: "DIET_BLOCKED" };
+  g.state.send = () => sse([["suggestions", { items: [BIRYANI] }], ["message_delta", { text: "Here are the best matches:\n1. Biryani" }], ["complete", { stopReason: "STOP" }]]);
+  g.state.conversations[C2] = conversation(C2, { messages: [{ role: "user", text: "biryani" }, { role: "assistant", text: "Here are the best matches:\n1. Biryani", suggestions: [BIRYANI] }] });
+  const user = await open();
+  await type(user, "biryani");
+  const item = (await screen.findByText("Dum House", { exact: false })).closest("li")!;
+  await user.click(within(item).getByRole("button", { name: "Add to cart" }));
+  await within(item).findByRole("alert");
+  expect(within(item).queryByRole("button", { name: "Added ✓" })).toBeNull();
+  expect(g.server.state.cart.lines).toEqual({});
+});
+
+test("a stored conversation brings its dish cards back", async () => {
+  genie({
+    list: [{ id: C1, preview: "biryani" }],
+    conversations: { [C1]: conversation(C1, { messages: [{ role: "user", text: "biryani" }, { role: "assistant", text: "Here are the best matches:\n1. Biryani", suggestions: [BIRYANI] }] }) },
+  });
+  await open();
+  const cards = await screen.findByRole("list", { name: "Dishes Genie found" });
+  expect(within(cards).getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("repeated successful tool steps are shown once with a count, and a failure is never folded away", async () => {
+  const { groupTools } = await import("../src/chat/toolLabels");
+  const step = (key: number, tool: string, state: "running" | "ok" | "failed") => ({ key, tool, state });
+  const grouped = groupTools([step(0, "search_restaurants", "ok"), step(1, "search_restaurants", "ok"), step(2, "search_restaurants", "failed"), step(3, "add_to_cart", "ok")]);
+  expect(grouped.map((g) => [g.tool, g.state, g.count])).toEqual([["search_restaurants", "ok", 2], ["search_restaurants", "failed", 1], ["add_to_cart", "ok", 1]]);
+});

@@ -42,7 +42,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
     })).status;
 
   test("migrations apply once, with row level security on every table", async () => {
-    assert.deepEqual(database.applied, ["001_init.sql", "002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql"]);
+    assert.deepEqual(database.applied, ["001_init.sql", "002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql", "009_rate_limits.sql"]);
     assert.deepEqual(await migrate(database.db), []);
     const { rows } = await database.db.query(
       "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname",
@@ -51,7 +51,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
       rows.map((row) => [row.relname, row.relrowsecurity]),
       [
         "agent_approvals", "agent_cancellations", "agent_cart_ops", "agent_cart_proposals", "agent_conversations", "agent_operations", "cart_items", "carts", "dishes", "mcp_tokens", "order_confirmations", "order_items", "order_status_events",
-        "orders", "profiles", "restaurants", "safety_policies", "schema_migrations", "sessions", "users",
+        "orders", "profiles", "rate_limits", "restaurants", "safety_policies", "schema_migrations", "sessions", "users",
       ].map((name) => [name, true]),
     );
   });
@@ -59,7 +59,7 @@ describe("M1 HTTP API against PostgreSQL", () => {
   test("populated M1 upgrades without losing profiles and non-owner access is denied", async (t) => {
     const upgraded = await startDatabase(true);
     t.after(() => upgraded.stop());
-    assert.deepEqual(upgraded.applied, ["002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql"]);
+    assert.deepEqual(upgraded.applied, ["002_commerce.sql", "003_order_simulation_speed.sql", "004_agent.sql", "005_safety_policy.sql", "006_operation_ledger.sql", "007_operation_actions.sql", "008_cart_proposals.sql", "009_rate_limits.sql"]);
     const profile = await upgraded.db.query("SELECT city, diet, allergens, default_budget_paise, lat, lng, version FROM profiles");
     assert.deepEqual(profile.rows, [{
       city: "Mumbai", diet: "veg", allergens: ["soy"], default_budget_paise: 12345, lat: null, lng: null, version: 0,

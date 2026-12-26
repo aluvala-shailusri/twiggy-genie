@@ -53,9 +53,9 @@ const LIMITS = {
   mcp: generous, commerce: generous,
 };
 
-export async function agentFixture(agent: Partial<AgentOptions> = {}, options: Partial<AppOptions> = {}) {
+export async function agentFixture(agent: Partial<AgentOptions> = {}, options: Partial<AppOptions> = {}, data = fixtures()) {
   const database = await startDatabase();
-  const dataset = await writeDataset(fixtures());
+  const dataset = await writeDataset(data);
   await importDataset(database.db, dataset.directory);
   await dataset.remove();
   const model = mockModel();

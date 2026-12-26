@@ -132,6 +132,30 @@ test("a menu page comes from nextOffset and the previous page is reachable", asy
   expect(api.menuUrls()[2]!.searchParams.get("offset")).toBe("0");
 });
 
+test("the menu's Next and Previous scroll to the Menu heading once the new page has rendered", async () => {
+  serve([
+    ok(menu([dish("D1", "First")], { total: 25, nextOffset: 24 })),
+    ok(menu([dish("D25", "Last")], { total: 25, nextOffset: null })),
+    ok(menu([dish("D1", "First")], { total: 25, nextOffset: 24 })),
+  ]);
+  open("#/restaurants/R001");
+  render(<App />);
+  const user = userEvent.setup();
+  await screen.findByText("First");
+  const scrolls = () => (window.scrollTo as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([a]) => typeof a === "object").map(([a]) => a as ScrollToOptions);
+  (window.scrollTo as unknown as ReturnType<typeof vi.fn>).mockClear();
+  Object.defineProperty(window, "scrollY", { value: 500, configurable: true });
+  const original = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return this.id === "dishes-title" ? ({ top: 300, height: 0 } as DOMRect) : original.call(this);
+  });
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await screen.findByText("Last");
+  await waitFor(() => expect(scrolls()).toHaveLength(1));
+  expect(scrolls()[0]!.top).toBe(500 + 300 - 12);
+});
+
 test("an empty menu says so", async () => {
   serve([ok(menu([]))]);
   open("#/restaurants/R001");

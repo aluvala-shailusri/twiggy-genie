@@ -20,17 +20,16 @@ export const CUISINES = [
   "Street Food",
 ] as const;
 
-/**
- * A photo of the cuisine in general, never of a particular dish. Cuisines with no suitable photo
- * are left out and show the plain placeholder.
- */
+/** A typical dish of each cuisine for the category strip. It stands for the cuisine and is not tied to any restaurant. */
 export const CUISINE_PHOTO: Partial<Record<string, PhotoId>> = {
-  Biryani: "biryani-platter",
-  Chinese: "noodles",
-  Desserts: "gulab-jamun",
-  "North Indian": "curry-naan",
-  "South Indian": "dosa",
-  "Street Food": "pav-bhaji",
+  Biryani: "licensed:biryani-platter",
+  Chinese: "licensed:noodles",
+  Desserts: "licensed:gulab-jamun",
+  Healthy: "licensed:quinoa-salad",
+  "North Indian": "licensed:curry-naan",
+  Seafood: "licensed:fish-fry",
+  "South Indian": "licensed:dosa",
+  "Street Food": "licensed:pav-bhaji",
 };
 
 export const DIET_OPTIONS: { value: DietFilter; label: string }[] = [

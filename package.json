@@ -16,6 +16,8 @@
     "test": "tsc && node --test dist/test/*.test.js",
     "bench:gemini": "tsc && node --env-file-if-exists=.env dist/test/benchmark-gemini.js",
     "live:gemini": "tsc && node --env-file-if-exists=.env dist/test/live-gemini.js",
+    "eval": "tsc && node dist/eval/run.js --mode=scripted",
+    "eval:live": "tsc && node --env-file-if-exists=.env dist/eval/run.js --mode=live",
     "dev:web": "vite --config web/vite.config.ts",
     "test:web": "vitest run --config web/vite.config.ts",
     "ui:server": "tsc && node dist/test/ui-server.js"

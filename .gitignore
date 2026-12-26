@@ -25,3 +25,10 @@ public/
 # Local browser profiles from UI audits (cookies, history, caches)
 edge-profile/
 screenshots/
+
+# Vercel project link and local build output
+.vercel/
+
+# Pictures without a verified reuse licence stay on this machine
+local-only/
+eval/reports/

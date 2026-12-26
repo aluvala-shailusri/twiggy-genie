@@ -90,8 +90,8 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     <div className="page auth-page">
       <aside className="auth-editorial" aria-label="About Twiggy Genie">
         <p className="eyebrow">Twiggy Genie</p>
-        <p className="auth-headline">Good food. Zero friction.</p>
-        <p>Your AI food assistant for smarter, faster ordering. Your food settings and budget are applied every time, and nothing is ordered until you confirm.</p>
+        <p className="auth-headline">Good food, made effortless.</p>
+        <p>Your food settings and budget are applied every time, and nothing is ordered until you confirm.</p>
         <figure className="auth-photo">
           <FoodImage photo="paneer-tikka" sizes="(min-width: 900px) 24rem, 0px" />
           <figcaption>Paneer tikka</figcaption>

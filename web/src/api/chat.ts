@@ -12,9 +12,36 @@ export interface Summary {
   updatedAt: string;
 }
 
+/** A dish Genie listed, as the catalog gave it when it was listed. Adding it to the cart is still judged by the server. */
+export interface Suggestion {
+  dishId: string;
+  name: string;
+  price: number;
+  rating: number | null;
+  vegType: "veg" | "egg" | "nonveg" | null;
+  restaurantId: string | null;
+  restaurantName: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
+  suggestions?: Suggestion[];
+}
+
+export function parseSuggestions(value: unknown): Suggestion[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 5).flatMap((item): Suggestion[] => {
+    const r = record(item);
+    const dishId = line(r?.dishId, 64);
+    const name = line(r?.name, 80);
+    const restaurantName = line(r?.restaurantName, 80);
+    const price = number(r?.price, 0, 1_000_000);
+    if (!dishId || !name || !restaurantName || price === null) return [];
+    const rating = r?.rating === null || r?.rating === undefined ? null : number(r.rating, 0, 5);
+    const vegType = r?.vegType === "veg" || r?.vegType === "egg" || r?.vegType === "nonveg" ? r.vegType : null;
+    return [{ dishId, name, price, rating, vegType, restaurantId: line(r?.restaurantId, 64) ?? null, restaurantName }];
+  });
 }
 
 export interface CardLine {
@@ -146,7 +173,9 @@ export function parseConversation(value: unknown): Conversation {
   if (!r || !isUuid(r.conversationId) || !Array.isArray(r.messages)) throw bad();
   const messages = r.messages.flatMap((m): ChatMessage[] => {
     const item = record(m);
-    return item && (item.role === "user" || item.role === "assistant") && typeof item.text === "string" ? [{ role: item.role, text: item.text }] : [];
+    if (!item || (item.role !== "user" && item.role !== "assistant") || typeof item.text !== "string") return [];
+    const suggestions = item.role === "assistant" ? parseSuggestions(item.suggestions) : [];
+    return [{ role: item.role, text: item.text, ...(suggestions.length ? { suggestions } : {}) }];
   });
   return {
     conversationId: r.conversationId,
@@ -224,6 +253,7 @@ export type TurnEvent =
   | { type: "tool_start"; tool: string }
   | { type: "tool_result"; tool: string; ok: boolean }
   | { type: "message"; text: string }
+  | { type: "suggestions"; items: Suggestion[] }
   | { type: "approval"; approval: Approval }
   | { type: "proposal"; proposal: Proposal }
   | { type: "cancellation"; cancellation: Cancellation }
@@ -238,6 +268,8 @@ function toEvent(name: string, data: unknown): TurnEvent | null {
         return { type: "tool_start", tool: line(r?.tool, 60) ?? "tool" };
       case "tool_result":
         return { type: "tool_result", tool: line(r?.tool, 60) ?? "tool", ok: r?.ok === true };
+      case "suggestions":
+        return { type: "suggestions", items: parseSuggestions(r?.items) };
       case "message_delta":
         return typeof r?.text === "string" ? { type: "message", text: r.text } : null;
       case "approval_required":

@@ -226,7 +226,7 @@ describe("M2 commerce against PostgreSQL", () => {
         if (allowed.includes(dish.id)) assert.equal(response.status, 200, `${diet} ${dish.id}`);
         else refused(response, 409, "DIET_BLOCKED");
       }
-      const found = dishIds((await user.get("/restaurants?q=Kitchen%20R001")).body);
+      const found = dishIds((await user.get("/restaurants?restaurantName=Kitchen%20R001")).body);
       assert.deepEqual(found, allowed.slice(0, 5), diet);
     }
   });

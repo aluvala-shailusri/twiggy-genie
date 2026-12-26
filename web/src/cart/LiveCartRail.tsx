@@ -78,7 +78,7 @@ function CartCard() {
         <>
           <ul className="rail-lines">
             {data.items.map((item) => {
-              const photo = photoForDish(item.name);
+              const photo = photoForDish(item.name, item.dishId);
               const busy = cart.busy.has(item.dishId);
               return (
                 <li key={item.dishId}>

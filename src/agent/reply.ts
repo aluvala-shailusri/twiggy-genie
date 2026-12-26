@@ -8,7 +8,7 @@ import type { Approval, Cancellation, CartOp } from "./store.js";
 
 /** What the model may ask the server to say, by answering with the code alone. */
 export const PHRASES = {
-  ASK_DISH: "Which dish would you like? Tell me its name or ID.",
+  ASK_DISH: "Which dish would you like? Tell me its name, or its number in the list.",
   ASK_QUANTITY: "How many would you like?",
   ASK_RESTAURANT: "Which restaurant do you mean?",
   ASK_ORDER: "Which order do you mean?",
@@ -24,12 +24,52 @@ interface ShownDish {
   id: string;
   name: string;
   price: number;
+  rating?: number;
+  vegType?: string;
 }
+
+interface ShownPlace {
+  id?: string;
+  name: string;
+  rating?: number;
+  dishes: ShownDish[];
+}
+
+/** How many matches a reply and its cards show. A shortlist, not a dump of everything found. */
+export const SHORTLIST = 5;
+
+export interface Suggestion {
+  dishId: string;
+  name: string;
+  price: number;
+  rating: number | null;
+  vegType: string | null;
+  restaurantId: string | null;
+  restaurantName: string;
+}
+
+/** The dishes the user is shown, best match first, in the order the restaurants were ranked. */
+export function shortlist(search: ShownPlace[]): (ShownDish & { restaurant: ShownPlace })[] {
+  return search.flatMap((place) => place.dishes.slice(0, 3).map((dish) => ({ ...dish, restaurant: place }))).slice(0, SHORTLIST);
+}
+
+export const suggestionsOf = (search: ShownPlace[] | undefined): Suggestion[] =>
+  (search ? shortlist(search) : []).map((dish) => ({
+    dishId: dish.id,
+    name: label(dish.name),
+    price: dish.price,
+    rating: typeof dish.rating === "number" ? dish.rating : null,
+    vegType: dish.vegType ?? null,
+    restaurantId: dish.restaurant.id ?? null,
+    restaurantName: label(dish.restaurant.name),
+  }));
 
 export interface Facts {
   /** The model's whole final answer. Used only when it is exactly one of the codes above. */
   intent: string;
-  search?: { name: string; dishes: ShownDish[] }[];
+  search?: ShownPlace[];
+  /** The search asked for lighter food, which is judged by dish name only. */
+  healthy?: boolean;
   menu?: { name: string; dishes: ShownDish[] };
   approval?: Approval;
   cancellation?: Cancellation;
@@ -189,11 +229,21 @@ export function serverReply(facts: Facts): string {
     );
   }
   if (search) {
-    lines.push(
-      search.length
-        ? `Matches: ${search.map((place) => `${label(place.name)}: ${dishes(place.dishes.slice(0, 3))}`).slice(0, 5).join("; ")}.`
-        : "I found no matching dishes.",
-    );
+    const shown = shortlist(search);
+    const total = search.reduce((sum, place) => sum + place.dishes.length, 0);
+    if (!shown.length) {
+      const diet = facts.inForce.diet ? ` Your saved ${facts.inForce.diet} diet is applied to every search.` : "";
+      lines.push(`I found no dishes in the catalog that match, within your limits.${diet} I have not substituted anything else. Try another dish or city.`);
+    } else {
+      const list = shown
+        .map((dish, index) => `${index + 1}. ${label(dish.name)}, ${label(dish.restaurant.name)}, ₹${dish.price}${typeof dish.rating === "number" ? `, ★${dish.rating}` : ""}`)
+        .join("\n");
+      const more = total > shown.length ? ` (top ${shown.length} of ${total})` : "";
+      lines.push(`Here are the best matches${more}:\n${list}\n`);
+      if (facts.healthy) {
+        lines.push("Lighter dishes are picked by name (salads, bowls, grilled, sprouts, millet, idli). The catalog has no nutrition information.");
+      }
+    }
   }
   if (menu) {
     lines.push(

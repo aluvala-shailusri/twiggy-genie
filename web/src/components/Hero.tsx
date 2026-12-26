@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { navigate } from "../router";
 import { MCP_TOOLS } from "../chat/toolLabels";
-import { Mascot } from "./Brand";
-import { SendIcon, SparkIcon } from "./Icons";
+import type { PhotoId } from "../food/photos";
+import { FoodImage } from "./FoodImage";
+import { SparkIcon } from "./Icons";
 
 /** Read once by the Genie page, which sends it once as a new conversation. */
 export const GENIE_DRAFT_KEY = "twiggy-genie-draft";
@@ -13,6 +14,12 @@ const CHIPS: [label: string, question: string][] = [
   ["South Indian food", "Show me South Indian food"],
   ["Food under ₹300", "Show me food under ₹300"],
   ["No peanuts", "Show me dishes without peanuts"],
+];
+
+const COLLAGE: [PhotoId, string][] = [
+  ["licensed:dosa", "Dosa"],
+  ["licensed:paneer-tikka", "Paneer tikka"],
+  ["licensed:gulab-jamun", "Gulab jamun"],
 ];
 
 export function Hero() {
@@ -34,34 +41,39 @@ export function Hero() {
 
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-top">
-        <div className="hero-copy">
-          <h1 id="hero-title">
-            Good food. <em>Zero friction.</em>
-          </h1>
-          <p className="hero-sub">Your AI food assistant for smarter, faster ordering.</p>
-        </div>
-        <div className="hero-art" aria-hidden="false">
-          <Mascot />
-        </div>
+      <div className="hero-copy">
+        <p className="eyebrow">Your AI food concierge</p>
+        <h1 id="hero-title">
+          Good food, <em>made effortless.</em>
+        </h1>
+        <p className="hero-sub">Browse real menus, or just tell Genie what you’re craving. It fills your cart, and it always asks before it orders.</p>
+        <form className="ask-bar" onSubmit={ask} role="search" aria-label="Ask Genie">
+          <SparkIcon />
+          <label className="visually-hidden" htmlFor="hero-ask">
+            Ask Genie what you want to eat
+          </label>
+          <input id="hero-ask" value={text} onChange={(e) => setText(e.target.value)} placeholder="Spicy vegetarian dinner under ₹400, no peanuts…" autoComplete="off" />
+          <button type="submit" className="button">
+            Ask Genie
+          </button>
+        </form>
+        <ul className="hero-chips" aria-label="Ask Genie with a suggestion">
+          {CHIPS.map(([label, question]) => (
+            <li key={label}>
+              <button type="button" className="chip" onClick={() => chip(label, question)}>
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
-      <form className="ask-bar" onSubmit={ask} role="search" aria-label="Ask Genie">
-        <SparkIcon />
-        <label className="visually-hidden" htmlFor="hero-ask">
-          Ask Genie what you want to eat
-        </label>
-        <input id="hero-ask" value={text} onChange={(e) => setText(e.target.value)} placeholder="Spicy vegetarian food under ₹300, no peanuts..." autoComplete="off" />
-        <button type="submit" className="send" aria-label="Ask Genie">
-          <SendIcon />
-        </button>
-      </form>
-      <ul className="hero-chips" aria-label="Ask Genie with a suggestion">
-        {CHIPS.map(([label, question]) => (
-          <li key={label}>
-            <button type="button" className="chip" onClick={() => chip(label, question)}>
-              <SparkIcon />
-              {label}
-            </button>
+      <ul className="hero-photos" aria-label="Dishes">
+        {COLLAGE.map(([photo, name]) => (
+          <li key={photo} className={`tile tile-${photo}`}>
+            <figure>
+              <FoodImage photo={photo} label={name} sizes="(min-width: 900px) 20rem, 45vw" />
+              <figcaption>{name}</figcaption>
+            </figure>
           </li>
         ))}
       </ul>

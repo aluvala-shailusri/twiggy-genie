@@ -1,22 +1,34 @@
 import sources from "../assets/photos/sources.json";
+import pack from "../assets/food/credits.json";
 
-/** CC BY photos must be credited where they are shown, so this list is part of the shell. */
+type Credit = { key: string; subject: string; licence: string; source: string };
+
+/** Every picture that can be shown, with its author, licence and source. Nothing is listed or shown without a recorded licence. */
+const credits: { label: string; by: string; licence: string; licenceUrl?: string; source: string; key: string }[] = [
+  ...sources.photos.map((photo) => ({ key: photo.slug, label: photo.title.replace(/^File:/, "").replace(/\.\w+$/, ""), by: photo.author, licence: photo.license, licenceUrl: photo.licenseUrl, source: photo.source })),
+  ...(pack as Credit[]).map((credit) => ({ key: credit.key, label: credit.subject, by: "", licence: credit.licence, source: credit.source })),
+];
+
 export function AppFooter() {
   return (
     <footer className="footer">
       <details>
         <summary>Photo credits</summary>
-        <p>From Wikimedia Commons. Resized and cropped for display.</p>
+        <p>Food photos from Wikimedia Commons and Pexels, resized and cropped for display. They show the dish named, not the restaurant.</p>
         <ul>
-          {sources.photos.map((photo) => (
-            <li key={photo.slug}>
-              <a href={photo.source} target="_blank" rel="noreferrer">
-                {photo.title.replace(/\.\w+$/, "")}
-              </a>{" "}
-              by {photo.author},{" "}
-              <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-                {photo.license}
+          {credits.map((credit) => (
+            <li key={credit.key}>
+              <a href={credit.source} target="_blank" rel="noreferrer">
+                {credit.label}
               </a>
+              {credit.by && <> by {credit.by}</>},{" "}
+              {credit.licenceUrl ? (
+                <a href={credit.licenceUrl} target="_blank" rel="noreferrer">
+                  {credit.licence}
+                </a>
+              ) : (
+                credit.licence
+              )}
             </li>
           ))}
         </ul>

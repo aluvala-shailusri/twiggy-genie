@@ -17,16 +17,16 @@ type Props = {
 
 export function FoodImage({ photo, label, caption, ...props }: Props) {
   // Keyed by photo, so loading and failure never carry over to the next picture.
-  return photo ? <Picture key={photo} photo={photo} label={label} caption={caption} {...props} /> : <Missing label={label} caption={caption} />;
+  return photo && PHOTOS[photo] ? <Picture key={photo} photo={photo} label={label} caption={caption} {...props} /> : <Missing label={label} caption={caption} />;
 }
 
-/** An honest placeholder: a deep green pattern with initials, never a picture of something else. */
+/** An honest placeholder: a neutral warm pattern with initials, never a picture of something else. */
 const Missing = ({ label, caption }: { label?: string; caption?: string }) => (
   <span className="food-image is-missing">
     <svg className="pattern" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice">
       <defs>
         <pattern id="leaf-diamonds" width="28" height="28" patternUnits="userSpaceOnUse">
-          <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#8fc47a" strokeWidth="1" opacity="0.45" />
+          <path d="M14 3 25 14 14 25 3 14Z" fill="none" stroke="#d8cfc2" strokeWidth="1" opacity="0.7" />
         </pattern>
       </defs>
       <rect width="100%" height="100%" fill="url(#leaf-diamonds)" />
@@ -39,13 +39,13 @@ const Missing = ({ label, caption }: { label?: string; caption?: string }) => (
 function Picture({ photo, sizes, eager, decorative, label, caption }: Props & { photo: PhotoId }) {
   const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
   if (state === "failed") return <Missing label={label} caption={caption} />;
-  const { small, large, alt, position } = PHOTOS[photo];
+  const { small, large, alt, position } = PHOTOS[photo]!;
   return (
     <span className={`food-image is-${state}`}>
       <img
         src={small}
         style={{ objectPosition: position }}
-        srcSet={`${small} 500w, ${large} 1280w`}
+        srcSet={`${small} 400w, ${large} 800w`}
         sizes={sizes}
         alt={decorative ? "" : alt}
         loading={eager ? "eager" : "lazy"}

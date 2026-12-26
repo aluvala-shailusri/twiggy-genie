@@ -1,16 +1,24 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import { App } from "../src/App";
+import { AuthProvider } from "../src/auth/AuthContext";
+import { CartProvider } from "../src/cart/CartContext";
+import { LiveCartRail } from "../src/cart/LiveCartRail";
 import { shop } from "./shop";
 
-const open = (hash: string) => (window.location.hash = hash);
+const rendered = () =>
+  render(
+    <AuthProvider>
+      <CartProvider>
+        <LiveCartRail />
+      </CartProvider>
+    </AuthProvider>,
+  );
 
-test("the rail shows the server's cart and budget, and its stepper and remove go through the cart API", async () => {
+test("the Genie rail shows the server's cart and budget, and its stepper and remove go through the cart API", async () => {
   const server = shop();
   server.fill({ D1: 1 });
-  open("#/");
-  render(<App />);
+  rendered();
   const user = userEvent.setup();
 
   const rail = within(await screen.findByRole("region", { name: "Your cart" }));
@@ -31,21 +39,9 @@ test("the rail shows the server's cart and budget, and its stepper and remove go
 
 test("with no tool activity the MCP card lists the eight tools and invents nothing", async () => {
   shop();
-  open("#/");
-  render(<App />);
+  rendered();
   const card = within(await screen.findByRole("region", { name: "MCP activity" }));
   expect(card.getAllByRole("listitem")).toHaveLength(8);
   expect(card.getByText("place_order")).toBeTruthy();
   expect(card.getByText("Ready for your confirmation")).toBeTruthy();
-});
-
-test("searching from another page opens discovery with the search applied", async () => {
-  const server = shop();
-  server.fill({ D1: 1 });
-  open("#/cart");
-  render(<App />);
-  await screen.findByRole("heading", { name: /Your cart|Cart/ });
-  await userEvent.setup().type(screen.getByRole("searchbox", { name: "Search restaurants and dishes" }), "dosa");
-  expect(window.location.hash).toBe("#/");
-  expect((screen.getByRole("searchbox", { name: "Search restaurants and dishes" }) as HTMLInputElement).value).toBe("dosa");
 });

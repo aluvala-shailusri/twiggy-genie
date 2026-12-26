@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { FoodImage } from "../components/FoodImage";
-import { CUISINES, CUISINE_PHOTO, DIET_OPTIONS, PRICE_OPTIONS, RATING_OPTIONS } from "../food/cuisines";
+import { SearchInput } from "../components/SearchInput";
+import { CITIES, CUISINES, CUISINE_PHOTO, DIET_OPTIONS, PRICE_OPTIONS, RATING_OPTIONS } from "../food/cuisines";
 import type { DietFilter } from "../food/types";
 import type { Filters as FilterState } from "./useDiscovery";
 
@@ -22,7 +23,15 @@ type Props = { filters: FilterState; onChange: (next: Partial<FilterState>) => v
 export function FilterBar({ filters, onChange, onReset, active, count }: Props) {
   return (
     <div className="toolbar" id="filters">
+      <div className="toolbar-search">
+        <SearchInput label="Search restaurants and dishes" placeholder="Search restaurants and dishes" value={filters.q} onChange={(q) => onChange({ q })} />
+      </div>
       <div className="filters">
+        <Select label="City" value={filters.city} onChange={(city) => onChange({ city })}>
+          {CITIES.map((city) => (
+            <option key={city}>{city}</option>
+          ))}
+        </Select>
         <Select label="Diet" value={filters.diet ?? ""} onChange={(diet) => onChange({ diet: (diet || null) as DietFilter | null })}>
           <option value="">Any</option>
           {DIET_OPTIONS.map((option) => (

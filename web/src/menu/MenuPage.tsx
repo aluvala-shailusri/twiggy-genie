@@ -4,6 +4,7 @@ import { Rating } from "../components/Badges";
 import { AddToCart } from "../cart/AddToCart";
 import { DishModal } from "../components/DishModal";
 import { MenuDishCard } from "../components/MenuDishCard";
+import { scrollToElement } from "../components/scroll";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { dishPhotos, initials } from "../food/dishPhoto";
 import type { PhotoId } from "../food/photos";
@@ -110,10 +111,17 @@ export function MenuPage({ id }: { id: string }) {
 
   const photos = result.status === "ready" ? dishPhotos(result.menu.dishes.map((dish) => ({ dish, restaurant: result.menu.restaurant }))) : new Map<string, PhotoId>();
 
+  // Scrolls once the new page has rendered, to the start of the dishes.
+  const scrollPending = useRef(false);
   const go = (next: number) => {
+    scrollPending.current = true;
     setOffset(Math.max(0, next));
-    top.current?.scrollIntoView?.({ block: "start" });
   };
+  useEffect(() => {
+    if (result.status === "loading" || !scrollPending.current) return;
+    scrollPending.current = false;
+    scrollToElement(document.getElementById("dishes-title") ?? top.current);
+  }, [result]);
 
   return (
     <div className="page menu-page">

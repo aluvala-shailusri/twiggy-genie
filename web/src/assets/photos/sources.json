@@ -1,7 +1,7 @@
 {
-  "retrieved": "2026-12-25",
-  "from": "Wikimedia Commons",
-  "changes": "Resized by the Wikimedia thumbnail service; cropped on screen with CSS.",
+  "retrieved": "2026-12-26",
+  "from": "Wikimedia Commons and Pexels",
+  "changes": "Resized (500 and 960 px wide) and recompressed; cropped on screen with CSS. Added from image-pack v2: Wikimedia Commons (CC) and Pexels (Pexels License).",
   "photos": [
     {
       "slug": "paneer-tikka",
@@ -189,6 +189,1014 @@
           "file": "gulab-jamun-1280.jpg",
           "bytes": 299298,
           "sha256": "f9dbd9cd4da4abc93387474a95fc7e3cb0318027e7088fedee8392ee657477f0"
+        }
+      }
+    },
+    {
+      "slug": "crab-masala",
+      "title": "Crab masala.jpg",
+      "author": "Kajori.p",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Crab_masala.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "crab-masala-500.jpg",
+          "bytes": 57091,
+          "sha256": "50348dc8b811976bc948429789e6c322c6d1eb7154073d530021c64d3c6107c7"
+        },
+        "960": {
+          "file": "crab-masala-960.jpg",
+          "bytes": 117141,
+          "sha256": "be23c463f816f185ffdfdb3d0b6646804f8c372728b441c6cb77b5f8a8404b14"
+        }
+      }
+    },
+    {
+      "slug": "fish-fry",
+      "title": "Malwani fish fry.jpg",
+      "author": "Maildeshraj",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Malwani_fish_fry.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "fish-fry-500.jpg",
+          "bytes": 69170,
+          "sha256": "fc99b9e46b6c41dace5928365c9e979ff004be0caff3454b6500434746f7c178"
+        },
+        "960": {
+          "file": "fish-fry-960.jpg",
+          "bytes": 210369,
+          "sha256": "cc3a76b7f6b2489bb92d9a672c83a5b602ed77e93dcf98de0357c88627ce3943"
+        }
+      }
+    },
+    {
+      "slug": "prawn-curry",
+      "title": "Prawns Curry from Goa.jpg",
+      "author": "Joegoaukfishcurry2",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Prawns_Curry_from_Goa.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "prawn-curry-500.jpg",
+          "bytes": 53952,
+          "sha256": "d36c6580161060c943c3efd05c671c4ed123da9fffdef86f56701154d14dbbd7"
+        },
+        "960": {
+          "file": "prawn-curry-960.jpg",
+          "bytes": 162442,
+          "sha256": "fe71d9e82f0a6e9fbd13f726083471217ea085e1bd9b49b79831b00b52048818"
+        }
+      }
+    },
+    {
+      "slug": "veg-thali",
+      "title": "'5' A vegetarian thali, traditional style of serving a meal in India.jpg",
+      "author": "Ankur P",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:%275%27_A_vegetarian_thali,_traditional_style_of_serving_a_meal_in_India.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "veg-thali-500.jpg",
+          "bytes": 47792,
+          "sha256": "ea6c861ef6bcd89b65a3e4110f791afebcc3d5e095c3878fc2d0a5d7a695323a"
+        },
+        "960": {
+          "file": "veg-thali-960.jpg",
+          "bytes": 146409,
+          "sha256": "88357d9e5fca431cccbbc1380514685534441fd14c914adcf38a79cdc8f00161"
+        }
+      }
+    },
+    {
+      "slug": "millet-khichdi",
+      "title": "ভুনা খিচুড়ি 1.jpg",
+      "author": "Dolon Prova",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:%E0%A6%AD%E0%A7%81%E0%A6%A8%E0%A6%BE_%E0%A6%96%E0%A6%BF%E0%A6%9A%E0%A7%81%E0%A6%A1%E0%A6%BC%E0%A6%BF_1.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "millet-khichdi-500.jpg",
+          "bytes": 56745,
+          "sha256": "f1c68c4beac6cc3d4056f40cb6ae8b35e29a658579f00b2f0326fae6948e1fe6"
+        },
+        "960": {
+          "file": "millet-khichdi-960.jpg",
+          "bytes": 171479,
+          "sha256": "4b7906e7c16a1a6e51ea6e7c07155b12d1eaa464971ea38301a9c504792eee7e"
+        }
+      }
+    },
+    {
+      "slug": "sprouts-chaat",
+      "title": "Sprout chaat.jpg",
+      "author": "Sraddhs",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Sprout_chaat.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "sprouts-chaat-500.jpg",
+          "bytes": 38265,
+          "sha256": "6c7a234d70c60bdc502276a1f3547ec41603868129477176772e5ee34d6ba5d8"
+        },
+        "960": {
+          "file": "sprouts-chaat-960.jpg",
+          "bytes": 89966,
+          "sha256": "49963675ef81672260f66b017e7ba5a78c44aa7129a4c67056ebb9e4e2002a8e"
+        }
+      }
+    },
+    {
+      "slug": "quinoa-salad",
+      "title": "Summer Quinoa Salad (Vegan) (7475479352).jpg",
+      "author": "Jennifer from Vancouver, Canada",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Summer_Quinoa_Salad_(Vegan)_(7475479352).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "quinoa-salad-500.jpg",
+          "bytes": 40125,
+          "sha256": "5dbf3c2e12bcb83df9527e247c484f2fb7257ca8de97a5eeac1d5aaed605f5fe"
+        },
+        "960": {
+          "file": "quinoa-salad-960.jpg",
+          "bytes": 118481,
+          "sha256": "b2b7613e0f438546c3020950701e01c4315435cc96a2e246b445072e7a8dc3a7"
+        }
+      }
+    },
+    {
+      "slug": "kathi-roll",
+      "title": "Chicken-kathi-roll-recipe.jpg",
+      "author": "Vivekpat30",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chicken-kathi-roll-recipe.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "kathi-roll-500.jpg",
+          "bytes": 33665,
+          "sha256": "d4c0a6ea4c0ae6f0ef093e3593f3a1a22cf92ba46e947ebbdc32e026f3c96dd2"
+        },
+        "960": {
+          "file": "kathi-roll-960.jpg",
+          "bytes": 87525,
+          "sha256": "aa1c3df2ec319eb6e3aade5bc09ce7097983129d92db51d66fb39a945eacf99c"
+        }
+      }
+    },
+    {
+      "slug": "vada-pav",
+      "title": "Vada Pav-Indian street food.JPG",
+      "author": "Rutvi Mistry",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Vada_Pav-Indian_street_food.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "vada-pav-500.jpg",
+          "bytes": 28086,
+          "sha256": "08f5e82deb343b7dbe97380b5289f06c78db79cebf4d79eabda4651ea09a94d9"
+        },
+        "960": {
+          "file": "vada-pav-960.jpg",
+          "bytes": 76734,
+          "sha256": "9469d3a70430dde4d0eaefb87d355fba53e33c1e3ef15801d3e0e6ed5e521ef9"
+        }
+      }
+    },
+    {
+      "slug": "chettinad-chicken",
+      "title": "Chicken Chettinad (15914101122).jpg",
+      "author": "Yummy O Yummy",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chicken_Chettinad_(15914101122).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "chettinad-chicken-500.jpg",
+          "bytes": 75161,
+          "sha256": "de9fd2088de425cb47607c6a34cd894a26a5ee083dc63aad5157e91d139ff8a3"
+        },
+        "960": {
+          "file": "chettinad-chicken-960.jpg",
+          "bytes": 216887,
+          "sha256": "af79fbbeacb2df530515a879627e5b9d3cef7d3309006cf27d17cd28b3d0e98f"
+        }
+      }
+    },
+    {
+      "slug": "mutton-biryani",
+      "title": "Mutton Biryani..JPG",
+      "author": "Miansari66",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Mutton_Biryani..JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "mutton-biryani-500.jpg",
+          "bytes": 77379,
+          "sha256": "d00d1b68fed7daf06d71a81c0b7fbf345e66b4c8ad9803221c80e1d08f9bf638"
+        },
+        "960": {
+          "file": "mutton-biryani-960.jpg",
+          "bytes": 222118,
+          "sha256": "9dcd846839aca9a83d9c5f15d616b527437a2cf0de3671144234d0d9969ce9b4"
+        }
+      }
+    },
+    {
+      "slug": "schezwan-fried-rice",
+      "title": "Spicy Schezwan fried rice.jpg",
+      "author": "Vinodbharani27",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Spicy_Schezwan_fried_rice.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "schezwan-fried-rice-500.jpg",
+          "bytes": 53360,
+          "sha256": "ca61c84fc4b91831b137c2ee4c97d3cb7e644f8be9b8d192e4bc90e7cac02b64"
+        },
+        "960": {
+          "file": "schezwan-fried-rice-960.jpg",
+          "bytes": 159791,
+          "sha256": "172f2b44b8b07f3ab4a7860a4b3e7560016facce2f00812bfba00e9d232261d4"
+        }
+      }
+    },
+    {
+      "slug": "dabeli",
+      "title": "Daabeli.JPG",
+      "author": "Kanikatwl",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Daabeli.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "dabeli-500.jpg",
+          "bytes": 51576,
+          "sha256": "a4d4c1f57ba92ef0046413575e80cc29ce0ae172a7687470bbe47500170df704"
+        },
+        "960": {
+          "file": "dabeli-960.jpg",
+          "bytes": 149674,
+          "sha256": "3238ece2252b1d8b29f1b67a2669b1076b6f39be9abc024f232c771161f8bbbb"
+        }
+      }
+    },
+    {
+      "slug": "egg-fried-rice",
+      "title": "Eggs and Green peppers fried rice (9123923411).jpg",
+      "author": "Kakei.R",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Eggs_and_Green_peppers_fried_rice_(9123923411).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "egg-fried-rice-500.jpg",
+          "bytes": 50080,
+          "sha256": "b27530bd2a6cdac7f887b119fd2beac612420b432f5a91c355f0ca2819da361e"
+        },
+        "960": {
+          "file": "egg-fried-rice-960.jpg",
+          "bytes": 143266,
+          "sha256": "34f93127fee68a329de9c4be5411c85510cc1c12120c50501eac4af2a91572f3"
+        }
+      }
+    },
+    {
+      "slug": "rasmalai",
+      "title": "Quick Rasmalai (10555623624).jpg",
+      "author": "Divya Kudua from Chennai, India",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Quick_Rasmalai_(10555623624).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "rasmalai-500.jpg",
+          "bytes": 45978,
+          "sha256": "9bc15860ea7290796f89384cd6a631b88bb817a4f87c8500f7c2902c78d3d126"
+        },
+        "960": {
+          "file": "rasmalai-960.jpg",
+          "bytes": 132468,
+          "sha256": "7c49fccbfbdeac9d088b74e2f937e4aad83052ccf735b3e223ae7b3c8952e4ce"
+        }
+      }
+    },
+    {
+      "slug": "rava-upma",
+      "title": "Upma South India.JPG",
+      "author": "Intodustin",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Upma_South_India.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "rava-upma-500.jpg",
+          "bytes": 33276,
+          "sha256": "061f5b984a06ffa52c56c6b983282d706d21e1b73cf2e59f85d8c4d9dff1d153"
+        },
+        "960": {
+          "file": "rava-upma-960.jpg",
+          "bytes": 87984,
+          "sha256": "bb43879361bf290208b9a1ec0d53f58dde1aa68f3183649bda55ba841223c47b"
+        }
+      }
+    },
+    {
+      "slug": "pani-puri",
+      "title": "Panipuri, Golgappa, Phuchka.jpg",
+      "author": "Rupamdas75",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Panipuri,_Golgappa,_Phuchka.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "pani-puri-500.jpg",
+          "bytes": 41788,
+          "sha256": "86d77385d3e0e4137c325badbca3fdcb8ee312a0a2ecf3e195de19157d974284"
+        },
+        "960": {
+          "file": "pani-puri-960.jpg",
+          "bytes": 140678,
+          "sha256": "d988cd86d9e25aa8352510d4c961e017b1dc89e2daa818dc73c8e911fe1736df"
+        }
+      }
+    },
+    {
+      "slug": "kung-pao-chicken",
+      "title": "Kung Pao Chicken at Yujiayan Restaurant (20230510123120).jpg",
+      "author": "N509FZ",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Kung_Pao_Chicken_at_Yujiayan_Restaurant_(20230510123120).jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "kung-pao-chicken-500.jpg",
+          "bytes": 51830,
+          "sha256": "8e9c008b239be62072808d65e9d0d7ad3cc1c767c7e66d6e40265fa55494fac4"
+        },
+        "960": {
+          "file": "kung-pao-chicken-960.jpg",
+          "bytes": 163541,
+          "sha256": "ac684b498b8f218d77174845e2455573c3d9252877015e8540b222c2e7ccb298"
+        }
+      }
+    },
+    {
+      "slug": "peanut-chikki",
+      "title": "Peanut Chikki.JPG",
+      "author": "Zeel Patel",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Peanut_Chikki.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "peanut-chikki-500.jpg",
+          "bytes": 35745,
+          "sha256": "a6928a81769339ff2f1e0a2a4d65bfed0be9da166961cc01404abbd0263b9bcf"
+        },
+        "960": {
+          "file": "peanut-chikki-960.jpg",
+          "bytes": 99286,
+          "sha256": "f5d429a8e8ee356db30fc5e9607e09f5e7461aa5260c6d1709419d161e59e22c"
+        }
+      }
+    },
+    {
+      "slug": "jeera-rice",
+      "title": "Jeera Rice.jpg",
+      "author": "Choudhuryabir",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Jeera_Rice.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "jeera-rice-500.jpg",
+          "bytes": 24036,
+          "sha256": "64c2fc2d43b373d78f1b5cada0266ffef5c9bf4d6617d9bed86a216ab8aa8309"
+        },
+        "960": {
+          "file": "jeera-rice-960.jpg",
+          "bytes": 64708,
+          "sha256": "f7a11bbb730958bf99e3efa30e774a7af63fd4bc1315771390ad1656b91b631c"
+        }
+      }
+    },
+    {
+      "slug": "dal-makhani",
+      "title": "Dal Makhani..JPG",
+      "author": "Miansari66",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Dal_Makhani..JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "dal-makhani-500.jpg",
+          "bytes": 76087,
+          "sha256": "769aea469e1919f229a67286b5515c3213510943eab9f3368375fc5b98e20d19"
+        },
+        "960": {
+          "file": "dal-makhani-960.jpg",
+          "bytes": 246236,
+          "sha256": "02649c82ff32e5dd4cbac503363a49deeaa69e615108c3c6cbce3dbb7c1d548f"
+        }
+      }
+    },
+    {
+      "slug": "bhel-puri",
+      "title": "Indian cuisine-Chaat-Bhelpuri-03.jpg",
+      "author": "stu_spivack",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Indian_cuisine-Chaat-Bhelpuri-03.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "bhel-puri-500.jpg",
+          "bytes": 36951,
+          "sha256": "6bb334ed7a2da28419115945a524fac305598ff7715a598808b3e2839ef6997f"
+        },
+        "960": {
+          "file": "bhel-puri-960.jpg",
+          "bytes": 100510,
+          "sha256": "a94e0f038488c052208e7149e658f0841e8e34b8ff7bacfec2eb921b1eab4b01"
+        }
+      }
+    },
+    {
+      "slug": "lemon-rice",
+      "title": "Chitranna and Payasa.jpg",
+      "author": "Radhikapavan",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chitranna_and_Payasa.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "lemon-rice-500.jpg",
+          "bytes": 38634,
+          "sha256": "a42ffb3be2cc78fd5ec661d554472a540d605b6b6811cec979ec3240f37b7db8"
+        },
+        "960": {
+          "file": "lemon-rice-960.jpg",
+          "bytes": 109189,
+          "sha256": "c47de0cecf3473e5dbc446014fbd735b895d026de7636ff95893e21d9a737c0d"
+        }
+      }
+    },
+    {
+      "slug": "fruit-custard",
+      "title": "Fruit Custard at home.jpg",
+      "author": "Nive Selvaraju",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Fruit_Custard_at_home.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "fruit-custard-500.jpg",
+          "bytes": 25962,
+          "sha256": "081d41acb797d88c9015abb8a21757457de8c07f44e612429a27ae70cf6ca440"
+        },
+        "960": {
+          "file": "fruit-custard-960.jpg",
+          "bytes": 65344,
+          "sha256": "848b8f8e72e5d9a207557eabf02a9229ead2ded39edbbff35024f867e1bd44d6"
+        }
+      }
+    },
+    {
+      "slug": "paneer-butter-masala",
+      "title": "Paneer Butter Masala 2.jpg",
+      "author": "Gannu03",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Paneer_Butter_Masala_2.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "paneer-butter-masala-500.jpg",
+          "bytes": 46850,
+          "sha256": "553c81cf52742685c78e23ab2c4ef217eff24918abe1a3ceec5a27f6f4af8e9e"
+        },
+        "960": {
+          "file": "paneer-butter-masala-960.jpg",
+          "bytes": 134988,
+          "sha256": "13d05ad07847a53847441ab88f18a8737ce699f2f3da372fc3dfddd34671e70e"
+        }
+      }
+    },
+    {
+      "slug": "chilli-paneer",
+      "title": "Paneer Chilli Semi Gravy.jpg",
+      "author": "Mrudit161187",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Paneer_Chilli_Semi_Gravy.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "chilli-paneer-500.jpg",
+          "bytes": 37462,
+          "sha256": "9eb617dc3aca80bf3ee47610ccd9f02bdebba05494199ee6619918d66f7912aa"
+        },
+        "960": {
+          "file": "chilli-paneer-960.jpg",
+          "bytes": 105005,
+          "sha256": "f133c1117b0bf52da76a91605aece54ddb5b01df57d8b8ef5e222a5450cb51f5"
+        }
+      }
+    },
+    {
+      "slug": "medu-vada",
+      "title": "Medu Vadas.JPG",
+      "author": "Mdsmds0",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "medu-vada-500.jpg",
+          "bytes": 51373,
+          "sha256": "b2ae653edca38e473eac0e762262a0ed1fe245ff58098872f4e43be8c9620f23"
+        },
+        "960": {
+          "file": "medu-vada-960.jpg",
+          "bytes": 150398,
+          "sha256": "80b623c5f198da45800e34ce4b493fb5c68e0c3b0078ed29943b04fda206407c"
+        }
+      }
+    },
+    {
+      "slug": "chole-bhature",
+      "title": "Chole Bhature 1.jpg",
+      "author": "Gaurav Dhwaj Khadka",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chole_Bhature_1.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "chole-bhature-500.jpg",
+          "bytes": 49587,
+          "sha256": "03a213668f628011e2469b568edc274dfa51ab304b981efb928bf72ab311c04a"
+        },
+        "960": {
+          "file": "chole-bhature-960.jpg",
+          "bytes": 148343,
+          "sha256": "2fef9b89aa73bcd2aaa9ac6033c9520d6005c7878b7c0320c78aa1f1190490c3"
+        }
+      }
+    },
+    {
+      "slug": "rogan-josh",
+      "title": "Rogan Josh.JPG",
+      "author": "Miansari66",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Rogan_Josh.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "rogan-josh-500.jpg",
+          "bytes": 71438,
+          "sha256": "ae14c6d58e7946b31672d73239dacd7b146ad68e39ab56de3b6e7c67438be07c"
+        },
+        "960": {
+          "file": "rogan-josh-960.jpg",
+          "bytes": 220926,
+          "sha256": "fa4fa237f9f6512347fba52c2176703c619393b7c5f3fcd3c0476b9fdaf02818"
+        }
+      }
+    },
+    {
+      "slug": "chicken-biryani",
+      "title": "Chicken biryani 3.jpg",
+      "author": "pelican",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Chicken_biryani_3.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "chicken-biryani-500.jpg",
+          "bytes": 52954,
+          "sha256": "057b7c226354af25f0d0de4ee2f77b888d3cdcf024c2752e2342e0fd44cae9d7"
+        },
+        "960": {
+          "file": "chicken-biryani-960.jpg",
+          "bytes": 145805,
+          "sha256": "7e844c8a44948db69d57b467158eccbe5b35ab0b278e71e05c1fd83b634a8dfe"
+        }
+      }
+    },
+    {
+      "slug": "veg-biryani",
+      "title": "Vegetable Biryani & Pomegranate Raita.jpg",
+      "author": "Monali.mishra",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Vegetable_Biryani_%26_Pomegranate_Raita.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "veg-biryani-500.jpg",
+          "bytes": 64584,
+          "sha256": "4ffb853bb5c7dbd7a5d3aafe29e4296d1bc8f1d73661cc0922ff844eab92d221"
+        },
+        "960": {
+          "file": "veg-biryani-960.jpg",
+          "bytes": 192887,
+          "sha256": "2009a91e3402e43f37d59d8327892d6341187d0e3555bcf6a540b7145af79232"
+        }
+      }
+    },
+    {
+      "slug": "kadai-paneer",
+      "title": "Kadai Paneer the Indian recipe.jpg",
+      "author": "CHAO 777",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Kadai_Paneer_the_Indian_recipe.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "kadai-paneer-500.jpg",
+          "bytes": 40550,
+          "sha256": "2dba5b360eb29464ff92e5af44c46d7b943f684216c441cbaf8cd1f51a73e8ab"
+        },
+        "960": {
+          "file": "kadai-paneer-960.jpg",
+          "bytes": 110104,
+          "sha256": "7fb7481f719fa30ae42e0e55b57cbf3ede70d315c3c0807e28b9d25f3691fb49"
+        }
+      }
+    },
+    {
+      "slug": "aloo-paratha",
+      "title": "Aloor paratha.jpg",
+      "author": "Marajozkee",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Aloor_paratha.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "aloo-paratha-500.jpg",
+          "bytes": 51337,
+          "sha256": "093412836132aee7c14358df3a55fff284fd5ed19a86c0507ab87d550e638474"
+        },
+        "960": {
+          "file": "aloo-paratha-960.jpg",
+          "bytes": 164486,
+          "sha256": "b70100763e70bb666793ff41ebe197a653bb53466f9913ce56f0ea586a57fcf7"
+        }
+      }
+    },
+    {
+      "slug": "chocolate-brownie",
+      "title": "Chocolate Brownie Decorated.jpg",
+      "author": "Miansari66",
+      "license": "CC0",
+      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Chocolate_Brownie_Decorated.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "chocolate-brownie-500.jpg",
+          "bytes": 49408,
+          "sha256": "eb2e2e12522e66611026e340ca98b78f3fbb4be0ada22280af19b8d65f12faf5"
+        },
+        "960": {
+          "file": "chocolate-brownie-960.jpg",
+          "bytes": 157475,
+          "sha256": "95f4c9a8f286025a741af6ac3dbf43a94fab879af510464efd44905adcb07487"
+        }
+      }
+    },
+    {
+      "slug": "veg-manchurian",
+      "title": "Manchurian.jpg",
+      "author": "Mahato Rohit",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Manchurian.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "veg-manchurian-500.jpg",
+          "bytes": 53031,
+          "sha256": "7055602aea568a845d9b6b054132ec9d3b36d2dca176ee81ac6471c38b447d09"
+        },
+        "960": {
+          "file": "veg-manchurian-960.jpg",
+          "bytes": 168417,
+          "sha256": "fcbef949b8bc349036a18529e407dbdd8b98eb687eb4f0c8d89d6e80ad5a0ec2"
+        }
+      }
+    },
+    {
+      "slug": "paneer-tikka-salad",
+      "title": "Mouth-watering Skewers",
+      "author": "Aayush Rawat",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "source": "https://www.pexels.com/photo/mouth-watering-skewers-8414670/",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "paneer-tikka-salad-500.jpg",
+          "bytes": 56267,
+          "sha256": "83f936692c3d2e6646ce63f9cb84db67288e345f7af681b5ed2357d9558728b2"
+        },
+        "960": {
+          "file": "paneer-tikka-salad-960.jpg",
+          "bytes": 56267,
+          "sha256": "83f936692c3d2e6646ce63f9cb84db67288e345f7af681b5ed2357d9558728b2"
+        }
+      }
+    },
+    {
+      "slug": "grilled-chicken-bowl",
+      "title": "Chicken and Rice in a Bowl",
+      "author": "Ayat Shahin",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "source": "https://www.pexels.com/photo/chicken-and-rice-in-a-bowl-24778216/",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "grilled-chicken-bowl-500.jpg",
+          "bytes": 72466,
+          "sha256": "9201dbe32a9877e21058b5441033d0dd3ebb0c762c60cede557d52d68cdb915a"
+        },
+        "960": {
+          "file": "grilled-chicken-bowl-960.jpg",
+          "bytes": 80014,
+          "sha256": "1d3ea8fd0e10ad1401260832cce834a70e2a7bfdada8e353c72e9759efa71fda"
+        }
+      }
+    },
+    {
+      "slug": "paneer-biryani",
+      "title": "Panner Vegetable Hyderabad Biryani.jpg",
+      "author": "Kasyap",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Panner_Vegetable_Hyderabad_Biryani.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "paneer-biryani-500.jpg",
+          "bytes": 36081,
+          "sha256": "aa8d9808d7ba653d6730f508c650e11ffa95da64422f14001952ae9ce74ef93c"
+        },
+        "960": {
+          "file": "paneer-biryani-960.jpg",
+          "bytes": 116580,
+          "sha256": "533a0a0d012306eaa51e7fd54f2b48570c7f09f5eedc5beef2021dc85220a2a1"
+        }
+      }
+    },
+    {
+      "slug": "mysore-masala-dosa",
+      "title": "Mysore Masala Dosa.jpg",
+      "author": "Arjunm101",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Mysore_Masala_Dosa.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "mysore-masala-dosa-500.jpg",
+          "bytes": 32305,
+          "sha256": "66dbaee86cb0845c464464b023f7aab1026b1c678512f724398dc91a7e4e86a2"
+        },
+        "960": {
+          "file": "mysore-masala-dosa-960.jpg",
+          "bytes": 105469,
+          "sha256": "74107abd47ce0368b3be785698ec5fb82c60d4deecaddeed94ff02583401384d"
+        }
+      }
+    },
+    {
+      "slug": "veg-hakka-noodles",
+      "title": "Hakka Noodles tossed with Veggies.jpg",
+      "author": "Kavaljeet Singh",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Hakka_Noodles_tossed_with_Veggies.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "veg-hakka-noodles-500.jpg",
+          "bytes": 112683,
+          "sha256": "fede92b3fa81959d66b89dc76296d0fc21adaf7c56174ab61e738c8dd12244d3"
+        },
+        "960": {
+          "file": "veg-hakka-noodles-960.jpg",
+          "bytes": 207599,
+          "sha256": "1963329945daebfd94039f80c7efb6ef5dfb7853861e06b38e3985b30f3d6ee1"
+        }
+      }
+    },
+    {
+      "slug": "cover-south-indian",
+      "title": "Masala dosa 01",
+      "author": "Marajozkee",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Masala_dosa_01.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-south-indian-500.jpg",
+          "bytes": 23768,
+          "sha256": "3db86666ec3a29869140ebbeb854afbbe75fe9820063f3274ca28f7a4ab52556"
+        },
+        "960": {
+          "file": "cover-south-indian-960.jpg",
+          "bytes": 81052,
+          "sha256": "57107e0a4b0f48b55476298bc6476556565fbf5cc5bbc4a56d8c5100ce74e6ad"
+        }
+      }
+    },
+    {
+      "slug": "cover-chinese",
+      "title": "Dim Sum collection in Chinese restaurant",
+      "author": "Geoffreyrabbit",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Dim_Sum_collection_in_Chinese_restaurant.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-chinese-500.jpg",
+          "bytes": 50276,
+          "sha256": "3a0894c67c61a0e5c0c4207b72a379a9884ca6d14823e4aa1a96b2be9d60259e"
+        },
+        "960": {
+          "file": "cover-chinese-960.jpg",
+          "bytes": 154680,
+          "sha256": "6fd4cf712811b0c59bd289379dd7441b110b6f8a359fc7b9013b85be9457d124"
+        }
+      }
+    },
+    {
+      "slug": "cover-street-food",
+      "title": "Pani Puri - Perfect Street food",
+      "author": "Zeel Patel",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Pani_Puri_-_Perfect_Street_food.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-street-food-500.jpg",
+          "bytes": 37211,
+          "sha256": "bf14467cf3530ab00996de48b70edea9b6c0ea89d9fa35b70a3f948101a75da6"
+        },
+        "960": {
+          "file": "cover-street-food-960.jpg",
+          "bytes": 113305,
+          "sha256": "fef177ffe47f87c22b9b55e2df9e7799d8251f6a51b4532f860d02e492a48bce"
+        }
+      }
+    },
+    {
+      "slug": "cover-healthy",
+      "title": "Salad - 2692379109",
+      "author": "Laurel Fan",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Salad_-_2692379109.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-healthy-500.jpg",
+          "bytes": 38102,
+          "sha256": "b6d1d5176031c53ef7d55f22333bc17d79566b5d8bcd2200965af99b01efc09b"
+        },
+        "960": {
+          "file": "cover-healthy-960.jpg",
+          "bytes": 118009,
+          "sha256": "4e8371956c07b08f2d3c6862afbd8a0b5efb7c0fe23a97a6275613c68edb3825"
+        }
+      }
+    },
+    {
+      "slug": "cover-north-indian",
+      "title": "Butter naan and butter chicken",
+      "author": "Radhika41",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Butter_naan_and_butter_chicken.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-north-indian-500.jpg",
+          "bytes": 33151,
+          "sha256": "46e81de0c07b1c280162e5551d948cce2921034b2b398cbbbe0846468c7f57ff"
+        },
+        "960": {
+          "file": "cover-north-indian-960.jpg",
+          "bytes": 98822,
+          "sha256": "c9dc2b15c65a5ddc1966eaccd5f66736e19887e32e09f5ce964bf215865c4a06"
+        }
+      }
+    },
+    {
+      "slug": "cover-seafood",
+      "title": "Barbecue Seafood Platter - Sterling Holidays Bardez - North Goa - 20180913 152258",
+      "author": "Mohmadsoyab Qureshi",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Barbecue_Seafood_Platter_-_Sterling_Holidays_Bardez_-_North_Goa_-_20180913_152258.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-seafood-500.jpg",
+          "bytes": 45084,
+          "sha256": "44e6be195d02055b5d3c94ea0f150a5084665c5831df61a434aea97324bdc350"
+        },
+        "960": {
+          "file": "cover-seafood-960.jpg",
+          "bytes": 128843,
+          "sha256": "91a8c41e8173605a73b0be5961772233e8bd0b56eb8e089e356290f9547b4e49"
+        }
+      }
+    },
+    {
+      "slug": "cover-biryani",
+      "title": "Biryani of Lahore",
+      "author": "Muhammad Umair Mirza",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Biryani_of_Lahore.jpg",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-biryani-500.jpg",
+          "bytes": 62772,
+          "sha256": "72af88d1995970373e4193b710c192f19462bd59b64e3e58ccc4919fbb2beb69"
+        },
+        "960": {
+          "file": "cover-biryani-960.jpg",
+          "bytes": 203662,
+          "sha256": "a729120bcb6b40e7367a6a5d80622bc40dc641febc36fd3882296f6961baa4d0"
+        }
+      }
+    },
+    {
+      "slug": "cover-desserts",
+      "title": "Gulab Jamun - Best dessert",
+      "author": "Avinashvh1n1",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Gulab_Jamun_-_Best_dessert.JPG",
+      "restrictions": "",
+      "files": {
+        "500": {
+          "file": "cover-desserts-500.jpg",
+          "bytes": 28488,
+          "sha256": "3c5a559180a2757758563dea6ac73e6b2f417f4120ec7d4591dd077abb0f2e6f"
+        },
+        "960": {
+          "file": "cover-desserts-960.jpg",
+          "bytes": 77213,
+          "sha256": "5b984fd3ec6f3e94cae5467d26e14a5b3a0342af6765f747ac4cbc579a0858f3"
         }
       }
     }

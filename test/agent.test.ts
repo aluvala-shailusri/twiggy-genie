@@ -56,7 +56,7 @@ describe("chat assistant against PostgreSQL", () => {
       say("Plain Dosa is ₹500."),
     ]);
     assert.equal(first.headers.get("content-type"), "text/event-stream; charset=utf-8");
-    assert.deepEqual(first.events.map((event) => event.event), ["tool_start", "tool_result", "message_delta", "complete"]);
+    assert.deepEqual(first.events.map((event) => event.event), ["tool_start", "tool_result", "suggestions", "message_delta", "complete"]);
     assert.equal(sent[0]!.args.limit, 8);
     assert.equal(first.of("tool_result")[0].result.restaurants[0].dishes[0].id, "D0001");
     assert.deepEqual(first.of("complete")[0].usage, { promptTokens: 20, outputTokens: 10 });
@@ -81,13 +81,12 @@ describe("chat assistant against PostgreSQL", () => {
     assert.equal(confirmed.body.cart.total, 500);
 
     const history = await fx.app.call("GET", `/api/chat/conversations/${user.conversationId}`, { headers: user.headers });
-    assert.deepEqual(history.body.messages.slice(0, 2), [
-      { role: "user", text: "Find vegetarian dosa under ₹600" },
-      {
-        role: "assistant",
-        text: "Matches: Kitchen R001: Plain Dosa (D0001) ₹500. No order was placed or cancelled by this message. Food settings in force: none. Anything else you typed may not have been understood.",
-      },
-    ]);
+    const [asked, answered] = history.body.messages;
+    assert.deepEqual(asked, { role: "user", text: "Find vegetarian dosa under ₹600" });
+    assert.match(answered.text, /^Here are the best matches:\n1\. Plain Dosa, Kitchen R001, ₹500, ★\d(\.\d)?\s+No order was placed or cancelled by this message\. Food settings in force: none\./);
+    // The listed dishes come back with the reply, so the cards survive a reload. Their IDs are data, not the reply's text.
+    assert.deepEqual(answered.suggestions.map((item: any) => [item.dishId, item.name, item.price, item.restaurantName]), [["D0001", "Plain Dosa", 500, "Kitchen R001"]]);
+    assert.ok(!answered.text.includes("D0001"));
     const { rows } = await fx.database.db.query(
       "SELECT prompt_tokens::int AS p FROM agent_conversations WHERE id = $1",
       [user.conversationId],

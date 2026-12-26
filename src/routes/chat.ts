@@ -8,6 +8,7 @@ import {
   actionable,
   conversationProposals,
   decideProposal,
+  type MarkedPart,
   proposalView,
   shownText,
 } from "../agent/proposals.js";
@@ -32,7 +33,6 @@ import { AppError, describeError } from "../errors.js";
 import type { Commerce } from "../services/policy.js";
 import { acceptUnsupported, readSafety, settingsView } from "../services/safety.js";
 import { idSchema } from "../validation.js";
-import type { McpLimits } from "./mcp.js";
 
 export interface AgentOptions {
   provider: ModelProvider;
@@ -76,7 +76,6 @@ const id = (value: unknown) => {
 export function chatRouter(
   shop: Commerce,
   agent: AgentOptions | undefined,
-  mcpLimits: McpLimits,
   session: RequestHandler,
   limits: { message: RequestHandler[]; other: RequestHandler },
   /** Registers what to release when the application stops. */
@@ -91,8 +90,8 @@ export function chatRouter(
     return router;
   }
   const turnLimits = { ...DEFAULT_TURN_LIMITS, ...agent.turnLimits };
-  // A credential outlives the longest turn that could be using it, and not much more.
-  const gateway = mcpGateway(shop, mcpLimits, { ttlMs: turnLimits.turnMs + 60_000 });
+  // A session outlives the longest turn that could be using it, and not much more.
+  const gateway = mcpGateway(shop, { ttlMs: turnLimits.turnMs + 60_000 });
   onClose(gateway.close);
   const openTools = agent.wrapTools?.(gateway) ?? gateway;
 
@@ -110,7 +109,8 @@ export function chatRouter(
     const proposals = await conversationProposals(shop.db, res.locals.userId, conversation.id, shop.now());
     const messages = conversation.turns.flat().flatMap((content) => {
       const text = (content.parts ?? []).map((part) => (part.thought ? "" : shownText(part, proposals))).join("");
-      return text ? [{ role: content.role === "model" ? "assistant" : "user", text }] : [];
+      const suggestions = (content.parts ?? []).flatMap((part: MarkedPart) => part.suggest ?? []);
+      return text ? [{ role: content.role === "model" ? "assistant" : "user", text, ...(suggestions.length ? { suggestions } : {}) }] : [];
     });
     const approval = await openApproval(shop.db, res.locals.userId, conversation.id, shop.now());
     const cancellation = await openCancellation(shop.db, res.locals.userId, conversation.id, shop.now());

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/twiggy.js": {
+      "maxDuration": 300,
+      "includeFiles": "certs/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/health", "destination": "/api/twiggy" },
+    { "source": "/mcp", "destination": "/api/twiggy" },
+    { "source": "/mcp/:path*", "destination": "/api/twiggy" },
+    { "source": "/api/:path*", "destination": "/api/twiggy" }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ]
+}

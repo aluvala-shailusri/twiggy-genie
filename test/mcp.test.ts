@@ -10,7 +10,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import { LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import type { AppOptions } from "../src/app.js";
 import type { Db } from "../src/db/pool.js";
 import { DEFAULT_LIMITS } from "../src/routes/api.js";
@@ -447,21 +447,57 @@ describe("MCP transport", () => {
     }
   });
 
-  // SDK 1.32.3 negotiates from `params.protocolVersion` and reads the header only afterwards.
-  test("initialize ignores an unsupported protocol-version header", async () => {
+  // SDK 1.32.3 skips its own header check on initialize, so the router makes it: an unsupported version named in
+  // the header is refused whatever the request is, and with no header the body's version is negotiated.
+  test("an unsupported protocol-version header is refused, on initialize too; supported or absent ones work", async () => {
     const token = await newToken();
-    const header = { "mcp-protocol-version": "1999-01-01" };
+    for (const version of ["1999-01-01", "", "latest", "2025-06-18, 1999-01-01", "9".repeat(500)]) {
+      for (const body of [initialize(LATEST_PROTOCOL_VERSION), initialize("1999-01-01"), rpc("ping"), rpc("tools/list")]) {
+        const response = await post(token, body, { "mcp-protocol-version": version });
+        assert.equal(response.status, 400, `${version.slice(0, 20)} ${JSON.stringify(body).slice(0, 40)}`);
+        assert.equal(response.body.error.code, -32000);
+        assert.match(response.body.error.message, /Unsupported protocol version/);
+        // The offered value is not echoed back.
+        assert.ok(!response.text.includes(version) || version === "");
+      }
+    }
+    // A refused request ran nothing: the same token still works.
+    assert.equal((await post(token, rpc("ping"))).status, 200);
+  });
+
+  test("every supported protocol-version header initializes and lists the eight tools", async () => {
+    const token = await newToken();
+    for (const version of SUPPORTED_PROTOCOL_VERSIONS) {
+      const header = { "mcp-protocol-version": version };
+      const init = await post(token, initialize(version), header);
+      assert.equal(init.status, 200, version);
+      assert.equal(init.body.result.protocolVersion, version);
+      assert.equal(init.headers.get("mcp-session-id"), null);
+      const tools = await post(token, rpc("tools/list"), header);
+      assert.equal(tools.status, 200, version);
+      assert.equal(tools.body.result.tools.length, 8);
+    }
+  });
+
+  test("without the header, initialize still negotiates from the body", async () => {
+    const token = await newToken();
     for (const [requested, expected] of [
       ["2025-06-18", "2025-06-18"],
+      [LATEST_PROTOCOL_VERSION, LATEST_PROTOCOL_VERSION],
       ["1999-01-01", LATEST_PROTOCOL_VERSION],
     ] as const) {
-      const response = await post(token, initialize(requested), header);
+      const response = await post(token, initialize(requested));
       assert.equal(response.status, 200, response.text);
       assert.equal(response.body.result.protocolVersion, expected);
     }
-    const later = await post(token, rpc("ping"), header);
-    assert.equal(later.status, 400);
-    assert.equal(later.body.error.code, -32000);
+  });
+
+  test("an unsupported header is refused only after authentication", async () => {
+    const response = await app.call("POST", "/mcp", {
+      headers: { accept: ACCEPT, "content-type": "application/json", "mcp-protocol-version": "1999-01-01" },
+      body: initialize(LATEST_PROTOCOL_VERSION),
+    });
+    assert.equal(response.status, 401);
   });
 
   test("production refuses loopback hosts and origins even when they are listed", async (t) => {

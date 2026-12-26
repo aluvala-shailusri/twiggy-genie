@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import express from "express";
 import type { Db } from "./db/pool.js";
+import { withSharedCounters } from "./middleware/rate-store.js";
 import { errorHandler, type HostPolicy } from "./middleware/security.js";
 import { apiRouter, DEFAULT_LIMITS, type RateLimits } from "./routes/api.js";
 import type { AgentOptions } from "./routes/chat.js";
@@ -19,6 +20,11 @@ export interface AppOptions extends HostPolicy {
   settings?: Partial<CommerceSettings>;
   /** The chat assistant. Without it the chat routes answer 503. */
   agent?: AgentOptions;
+  /**
+   * Count rate limits in the database instead of in this process, for deployments where several instances serve
+   * the same users (needs migration 009). Off by default: one process, memory counters.
+   */
+  sharedRateLimits?: boolean;
 }
 
 export function createApp({
@@ -27,6 +33,7 @@ export function createApp({
   trustProxy = 0,
   settings,
   agent,
+  sharedRateLimits = false,
   allowedHosts,
   allowedOrigins,
   production = process.env.NODE_ENV === "production",
@@ -45,8 +52,9 @@ export function createApp({
   app.locals.close = async () => {
     await Promise.all(closers.map((close) => close()));
   };
-  app.use("/api", apiRouter(shop, limits, agent, (close) => closers.push(close)));
-  app.use("/mcp", mcpRouter(shop, { ...DEFAULT_LIMITS, ...limits }, { allowedHosts, allowedOrigins, production }));
+  const counted = sharedRateLimits ? withSharedCounters({ ...DEFAULT_LIMITS, ...limits }, db) : limits;
+  app.use("/api", apiRouter(shop, counted, agent, (close) => closers.push(close)));
+  app.use("/mcp", mcpRouter(shop, { ...DEFAULT_LIMITS, ...counted }, { allowedHosts, allowedOrigins, production }));
   app.use(express.static(publicDir));
   app.use(errorHandler);
 

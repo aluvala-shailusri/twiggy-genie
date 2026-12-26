@@ -49,7 +49,7 @@ import {
   type MarkedPart,
   type Requested,
 } from "./proposals.js";
-import { PHRASES, proposalAsk, serverReply, type Facts } from "./reply.js";
+import { PHRASES, proposalAsk, serverReply, shortlist, suggestionsOf, type Facts } from "./reply.js";
 import { combine, readRestrictions, rejects, type StatedRestrictions } from "./restrictions.js";
 import {
   ProviderError,
@@ -76,6 +76,7 @@ import {
   type Conversation,
 } from "./store.js";
 import type { OpenTools, ToolResult, ToolSession } from "./tools.js";
+import { narrowSearch, readIntent } from "./intent.js";
 
 export interface TurnLimits {
   modelCalls: number;
@@ -110,8 +111,16 @@ Ordering
 - You cannot place an order. preview_order shows the user an approval card; only their press of its button places the order. A chat message such as "yes" or "confirm" does not. Never say an order was placed unless the server state or a tool result shows it.
 - To order: check the cart, then call preview_order. Orders above 2000 rupees need two presses.
 
+Finding food
+- search_restaurants matches dish names: put the dish the user wants in q ("chicken biryani"), in the user's words and nothing else. A restaurant's name or cuisine says nothing about what it serves, so never search for a restaurant name to find a dish; use restaurantName only when the user names a restaurant.
+- Use the filters for the rest: vegType ("nonveg" for non-vegetarian, "veg"), maxDishPrice for a price per dish, city, cuisine, minRating, healthy for light or healthy food. Never put those words in q.
+- Never offer anything the search did not return, and never fill a gap with other food. If nothing matches, answer NONE: the server says so honestly.
+- The server shows the user at most 5 matches, numbered. "shown" in the result lists them: "the first one" is n = 1. Use that dishId.
+- Search once, with all the filters together. Do not repeat a search that already answered.
+
 Behaviour
-- When the request is ambiguous, ask instead of guessing.
+- When the request is ambiguous, ask instead of guessing. If several dishes match and the user has not chosen, answer ASK_DISH. If the user wants a dish but gave no restaurant and several match, do not pick one for them.
+- Saying "order" is not a request to place an order. Add to the cart only a dish the user chose, then preview_order when they want to order. The user's own press of the approval button places it.
 - "First", "cheaper" and similar refer to the earlier results in this conversation. Use the exact IDs from them.
 - To add dishes use quantity. To change or remove, call view_cart and use setQuantity. Make all the calls for one change in the same reply.
 - Pass diet, allergies and budget the user states as search filters and as restrictions on add_to_cart or preview_order. maxDishPrice limits one dish; restrictions.maxTotal limits the whole order.
@@ -331,6 +340,9 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const turn: Content[] = [{ role: "user", parts: [{ text: minimize(message) }] }];
   const known = new Set(conversation.knownIds);
   const reading = readRestrictions(message);
+  const intent = readIntent(message);
+  /** Answers to this turn's read-only calls, so that the same question is not asked twice. Never kept past the turn. */
+  const readCache = new Map<string, ToolResult>();
   const before = conversation.restrictions;
   // A budget is a shopping instruction and stays with the conversation. Food safety is the user's.
   const budget = combine({ maxTotal: before.maxTotal }, { maxTotal: reading.stated.maxTotal });
@@ -566,7 +578,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
 
     const changesCart = name === "add_to_cart" || name === "preview_order";
     if (name === "search_restaurants") {
-      args = { ...args, limit: Math.min(Number(args.limit ?? 5), MAX_SEARCH_RESULTS) };
+      args = narrowSearch({ ...args, limit: Math.min(Number(args.limit ?? 5), MAX_SEARCH_RESULTS) }, intent);
       if (stated.diet) args.diet = combine({ diet: args.diet as StatedRestrictions["diet"] }, stated).diet ?? args.diet;
     }
     // The shop applies the safety policy itself. The budget goes with every change, whatever the model sent.
@@ -609,6 +621,12 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
       sending = { dishId, ...(quantity === undefined ? { setQuantity } : { quantity }) };
       pendingCommit = undefined;
     }
+
+    // The same read in the same turn gives the same answer, unless something changed since.
+    const readKey = name === "search_restaurants" || name === "get_menu" ? `${name}:${JSON.stringify(args)}` : undefined;
+    if (changesCart) readCache.clear();
+    const cached = readKey ? readCache.get(readKey) : undefined;
+    if (cached) return cached;
 
     emit("tool_start", { tool: name });
     const started = Date.now();
@@ -664,7 +682,12 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
       const allowed = (dishes: any[]) => dishes.filter((dish) => permitted(dish, stated));
       if (name === "search_restaurants") {
         facts.search = data.restaurants
-          .map((place: any) => ({ name: place.name, dishes: allowed(place.dishes) }))
+          .map((place: any) => ({
+            id: place.id,
+            name: place.name,
+            rating: place.rating,
+            dishes: allowed(place.dishes).map((dish: any) => ({ id: dish.id, name: dish.name, price: dish.price, rating: dish.rating, vegType: dish.vegType })),
+          }))
           .filter((place: any) => place.dishes.length);
       }
       if (name === "get_menu") facts.menu = { name: data.restaurant.name, dishes: allowed(data.dishes) };
@@ -677,7 +700,14 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
       facts.verified = data.effectiveRestrictions;
     }
     emit("tool_result", { tool: name, ok: !result.isError, result: data });
-    return { isError: result.isError, data: shorten(data) };
+    let forModel = shorten(data);
+    if (name === "search_restaurants" && !result.isError && facts.search) {
+      // The user sees this numbered shortlist, so "the first one" means the same to both.
+      facts.healthy = args.healthy === true;
+      forModel = { ...forModel, shown: shortlist(facts.search).map((dish, index) => ({ n: index + 1, dishId: dish.id })) };
+    }
+    if (readKey && !result.isError) readCache.set(readKey, { isError: false, data: forModel });
+    return { isError: result.isError, data: forModel };
   }
 
   try {
@@ -724,6 +754,8 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
         unresolved: policy.unresolved,
       },
       budget: budget.maxTotal ?? null,
+      // Read from the user's own words. It narrows searches; it never places anything.
+      userIntent: intent,
     });
     session = await input.openTools(userId, {
       deadline: until,
@@ -934,7 +966,13 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
       }
       reply = { text: serverReply(facts), source: "server" };
       const ask = proposalAsk(facts);
-      const part: MarkedPart = { text: reply.text, ...(ask ? { proposal: { id: facts.proposal!.id, ask } } : {}) };
+      const suggest = suggestionsOf(facts.search);
+      const part: MarkedPart = {
+        text: reply.text,
+        ...(ask ? { proposal: { id: facts.proposal!.id, ask } } : {}),
+        ...(suggest.length ? { suggest } : {}),
+      };
+      if (suggest.length) emit("suggestions", { items: suggest });
       turn.push({ role: "model", parts: [part] });
     }
   } catch (error) {

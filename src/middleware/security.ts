@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import { ipKeyGenerator, rateLimit, type AugmentedRequest, type Options } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit, type AugmentedRequest, type Options, type Store } from "express-rate-limit";
 import { z } from "zod";
 import { AppError, ConfigError, describeError } from "../errors.js";
 import { invalidInput } from "../validation.js";
@@ -152,10 +152,12 @@ export interface Limit {
   windowMs: number;
   limit: number;
   skipSuccessfulRequests?: boolean;
+  /** Where hits are counted. Without one, in this process's memory (see `withSharedCounters` for a shared one). */
+  store?: Store;
 }
 
 /**
- * Held in memory: each process counts separately and a restart clears it. `req.ip` follows
+ * Held in memory unless the limit has a `store`: each process counts separately and a restart clears it. `req.ip` follows
  * the `trust proxy` setting, so forwarding headers count only behind a configured proxy.
  */
 const build = (options: Limit, more: Partial<Options> = {}) =>

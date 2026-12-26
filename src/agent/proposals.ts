@@ -260,13 +260,17 @@ export async function conversationProposals(db: Db, userId: string, conversation
 export const actionable = (proposals: Proposal[]) => proposals.find((proposal) => proposal.state === "PENDING");
 
 /** A stored reply that asks the user to decide on a proposal. `ask` is that part of its text. */
-export type MarkedPart = Part & { proposal?: { id: string; ask: string } };
+export type MarkedPart = Part & {
+  proposal?: { id: string; ask: string };
+  /** The dishes a reply listed, as the catalog gave them then. They are shown as cards under that reply. */
+  suggest?: { dishId: string; name: string; price: number; rating: number | null; vegType: string | null; restaurantId: string | null; restaurantName: string }[];
+};
 
 /** The model provider takes no fields of ours. */
 export const withoutMarkers = (contents: Content[]): Content[] =>
   contents.map((content) => ({
     ...content,
-    parts: content.parts?.map(({ proposal: _, ...part }: MarkedPart) => part),
+    parts: content.parts?.map(({ proposal: _, suggest: __, ...part }: MarkedPart) => part),
   }));
 
 const NOT_APPLIED = "The proposed removal has not been applied.";

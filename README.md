@@ -31,6 +31,9 @@ npm start              # http://localhost:3000
 | `ORDER_SIMULATION_SPEED` | no | How much faster than real time orders progress. Default 1 |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | for chat | Without both, `/api/chat` answers 503 `AGENT_NOT_CONFIGURED` |
 | `GEMINI_TIMEOUT_MS` | no | Bound for one model request. Default 60000, at most 300000; a turn gets three times this |
+| `DB_POOL_MAX` | no | Connections this process may hold. Default 10; 3 on Vercel (each instance has its own pool) |
+| `RATE_LIMIT_STORE` | no | `memory` (default; one process) or `postgres` (shared, needs migration 009; default on Vercel) |
+| `FUNCTION_MAX_DURATION_SECONDS` | Vercel | Must match `maxDuration` in `vercel.json` (300). Startup refuses a `GEMINI_TIMEOUT_MS` whose turn (3 x) cannot fit |
 | `DATASET_DIR` | no | Folder for `npm run seed`. Default `twiggy_genie_v1` |
 
 In the Supabase string, replace `[YOUR-PASSWORD]` including the brackets, and percent-encode
@@ -59,6 +62,49 @@ npm test
 
 `npm test` builds, then starts a temporary local PostgreSQL server (the `embedded-postgres` package) and deletes
 it afterwards. It never reads `DATABASE_URL`.
+
+## Deploying on Vercel
+
+One Vercel project serves everything from one domain: the Vite frontend as static files, and Express (`/api/*`, `/health`,
+`/mcp`) as one Node.js Function (`api/twiggy.js`, rewrites in `vercel.json`). The Function runs the compiled code from
+`npm run build`; the Supabase CA (`certs/`) is packaged with it.
+
+1. In Supabase, run `npm run migrate` against the project (adds migration `009_rate_limits.sql`) and `npm run seed`. Both are run
+   from a developer machine, never by the deployment.
+2. Import the repository in Vercel. Framework preset: Other. The install, build and output settings come from `vercel.json`.
+   Node.js 22.x.
+3. Environment variables (Production), values never committed: `DATABASE_URL` (Supabase pooler string, `sslmode=verify-full`),
+   `NODE_ENV=production`, `ALLOWED_HOSTS` (the production domain, no scheme), `TRUST_PROXY=1`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
+   `GEMINI_TIMEOUT_MS=20000`, `FUNCTION_MAX_DURATION_SECONDS=300`. Optional: `ALLOWED_ORIGINS`, `DB_POOL_MAX`, `DELIVERY_SPEED_KMH`,
+   `ORDER_SIMULATION_SPEED`.
+4. A function that cannot start (a missing setting, or migration 009 not applied) answers `503 SERVICE_UNAVAILABLE` and logs the
+   reason; fix the setting and the next request retries.
+5. Check `/health`, `POST /api/eval/token`, and an MCP `tools/list` against the production domain before sharing it.
+
+## Evaluation (M6)
+
+`npm run eval` runs the dataset's 40 sample intents (`twiggy_genie_v1/intents.json`) end to end: a fresh synthetic
+user per intent with its profile, one chat message through the real HTTP API and agent loop, scored from the server's
+own records (what was shown, the cart, orders, the profile). It uses a throwaway local PostgreSQL loaded with the
+official dataset, never reads `DATABASE_URL`, and never presses an approval button, so nothing can be ordered.
+
+| Command | Model | Cost |
+|---|---|---|
+| `npm run eval` | A rule-based stand-in (`eval/policy-model.ts`), not a language model | Free |
+| `npm run eval:live -- --confirm-live` | The Gemini model in `.env` (`GEMINI_API_KEY`, `GEMINI_MODEL`) | Billed: up to 5 model requests per intent |
+
+Options (after `--` for npm): `--ids=1,2,3`, `--limit=N`, `--out=<dir>`, `--dataset=<dir>`. Optional for live cost:
+`EVAL_PRICE_INPUT_PER_M` and `EVAL_PRICE_OUTPUT_PER_M` (USD per million tokens). Without prices, cost is reported as unknown.
+
+Reports go to `eval/reports/scripted/` or `eval/reports/live/` (JSON and Markdown, plus `latest.md`) with task success,
+constraint violations, average tool calls, latency (avg, p50, p95), tokens and cost, model, dataset hash and run
+configuration. **A scripted report validates the harness and the server pipeline only; it says nothing about Gemini.**
+Tokens and cost are never reported for the scripted run, and a live run reports only what the provider returned.
+
+Scoring rules are in `eval/score.ts` and tested in `test/eval-score.test.ts`. Whether a request can be filled is
+decided from the dataset (`eval/oracle.ts`): a request the catalog cannot fill (no chicken biryani in Delhi or Pune, an
+egg dish for an egg allergy, a restaurant that does not exist) passes only with an honest refusal, a question or
+compliant alternatives.
 
 ## API
 
@@ -697,11 +743,13 @@ request that named an `operationId`. `changes` lists what committed, `rejected` 
 
 ### How the agent reaches the tools
 
-It uses the official MCP client against the same MCP router as `/mcp`, on a second listener bound to
-`127.0.0.1` on a random port. Each turn gets a random token, held only in memory, that names the signed-in
-user, is revoked when the turn ends and expires on its own shortly after the turn limit. `app.locals.close()`
-(called on SIGINT and SIGTERM) revokes all of them and closes the listener. The public `/mcp` endpoint does not accept it. Arguments are checked
-against the discovered schemas before a call, and no tool takes a user ID.
+It uses the official MCP client against the same MCP server as `/mcp`, over the SDK's in-memory transport: no
+listener, no port and no token, so it works inside a serverless function and nothing outside the process can reach it.
+Each turn gets its own client and server pair, bound to the signed-in user (no tool takes a user ID), closed when the turn
+ends and unusable after the turn limit. Tool calls are still validated raw (a `__proto__` key is refused), errors carry fixed text,
+and the turn's guards run inside every changing transaction. The public `/mcp` endpoint is separate and unchanged.
+`app.locals.close()` (SIGINT and SIGTERM) closes any open sessions. Per-user MCP request limits apply to the public endpoint;
+the assistant is bounded by its tool-call limit per turn and the chat limits.
 
 Further guards: `add_to_cart` only takes dish IDs seen in the conversation or typed by the user;
 `cancel_order` only proposes, for a known order; only a reply that finishes with `STOP` and has whole function
